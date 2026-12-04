@@ -1,54 +1,75 @@
-name: CI - SDK Tests
+name: Publish Package
 
 on:
   push:
     branches:
-      - main
-      - master
       - dev
-  pull_request:
-    branches:
-      - main
       - master
-      - dev
-  workflow_dispatch:
 
 jobs:
-  test:
-    name: Test SDK (Node ${{ matrix.node-version }})
+  publish-github-packages:
+    if: github.ref == 'refs/heads/dev'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    strategy:
-      matrix:
-        node-version: ['18.x']
+    permissions:
+      contents: read
+      packages: write
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Use Node.js ${{ matrix.node-version }}
+      - name: Setup Node.js for GitHub Packages
         uses: actions/setup-node@v4
         with:
-          node-version: ${{ matrix.node-version }}
+          node-version: '20.x'
+          registry-url: 'https://npm.pkg.github.com/'
+          scope: '@nk4dev'
           cache: 'npm'
 
-      - name: Install SDK dependencies
-        working-directory: .
-        run: |
-          # prefer ci if a lockfile exists, fallback to install otherwise
-          npm ci --silent || npm install --silent
+      - name: Install dependencies
+        run: npm ci
 
-      - name: Build SDK
-        working-directory: .
-        run: npm run build --silent
+      - name: Build package
+        run: npm run build
 
-      - name: Run SDK tests
-        working-directory: .
-        run: npm test --silent
+      - name: Configure temporary scope and registry for GitHub Packages
+        run: npm pkg set name="@nk4dev/vx3" publishConfig.registry="https://npm.pkg.github.com/"
 
-      - name: Upload test results (optional)
-        if: always()
-        uses: actions/upload-artifact@v4
+      - name: Publish prerelease to GitHub Packages
+        run: npm publish --tag dev
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  publish-npm:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js for npmjs
+        uses: actions/setup-node@v4
         with:
-          name: sdk-jest-results
-          path: sdk/test-results || sdk/jest-results || dist
+          node-version: '20.x'
+          registry-url: 'https://registry.npmjs.org/'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build package
+        run: npm run build
+
+      - name: Run tests
+        run: npm test
+
+      - name: Configure temporary registry for npmjs
+        run: npm pkg set publishConfig.registry="https://registry.npmjs.org/"
+
+      - name: Publish to npmjs
+        run: npm publish --access public
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}

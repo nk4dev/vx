@@ -1,6 +1,6 @@
 {
   "name": "vx3",
-  "version": "0.0.19",
+  "version": "0.1.4",
   "description": "A CLI tool for vx3 smart contracts platform",
   "main": "dist/src/index.js",
   "types": "dist/src/index.d.ts",
@@ -17,8 +17,15 @@
     "cli",
     "smart-contracts"
   ],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/nk4dev/vx3.git"
+  },
   "bin": {
     "vx3": "dist/src/cli.js"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com/"
   },
   "scripts": {
     "build": "rimraf dist && tsc",

@@ -20,3 +20,5 @@ jest-coverage/
 .env
 
 config
+
+.npmrc

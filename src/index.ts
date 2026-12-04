@@ -2,6 +2,7 @@ import instance from './core/contract';
 import * as data from './core/data';
 import { getRpcUrl } from './core/contract';
 import * as payment from './payment/index';
+import * as nft from './nft/index';
 
 // Keep named exports for backward compatibility
 export { instance };
@@ -18,12 +19,19 @@ const vx = {
 	getGasFees: data.getGasFees,
   // payment API
   payment,
+  // nft API
+  nft,
+  mintNFT: nft.mintNFT,
+  quickMint: nft.quickMint,
+  deployNFT: nft.deployNFT,
+  buildTokenURI: nft.buildTokenURI,
+  DEFAULT_ERC721_ABI: nft.DEFAULT_ERC721_ABI,
 	// legacy
 	instance,
 };
 
 export default vx;
-export { payment };
+export { payment, nft };
 
 // CJS/ESM interop: ensure default import from CJS yields usable object with methods
 // without requiring `.default` access in Node ESM.
