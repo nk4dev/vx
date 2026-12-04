@@ -1,4 +1,11 @@
-import { JsonRpcProvider, Wallet, parseEther } from 'ethers';
+import {
+  JsonRpcProvider,
+  Wallet,
+  parseEther,
+  parseUnits,
+  type TransactionReceipt,
+  type TransactionRequest,
+} from 'ethers';
 
 export type SendPaymentOptions = {
   rpcUrl: string;
@@ -9,20 +16,20 @@ export type SendPaymentOptions = {
   maxPriorityFeePerGas?: string; // gwei as string
   maxFeePerGas?: string; // gwei as string
   gasLimit?: number;
-  
 };
 
 export type SendPaymentResult = {
   txHash: string;
-  receipt?: any;
+  receipt: TransactionReceipt | null;
 };
 
-function gweiToWei(gwei?: string) {
-  if (!gwei) return undefined;
-  return `${gwei}000000000`;
+function gweiToWei(gwei?: string): bigint | undefined {
+  return gwei ? parseUnits(gwei, 'gwei') : undefined;
 }
 
-export async function sendPayment(opts: SendPaymentOptions): Promise<SendPaymentResult> {
+export async function sendPayment(
+  opts: SendPaymentOptions
+): Promise<SendPaymentResult> {
   if (!opts.rpcUrl) throw new Error('rpcUrl is required');
   if (!opts.privateKey) throw new Error('privateKey is required');
   if (!opts.to) throw new Error('to (recipient) is required');
@@ -31,16 +38,17 @@ export async function sendPayment(opts: SendPaymentOptions): Promise<SendPayment
   const provider = new JsonRpcProvider(opts.rpcUrl);
   const wallet = new Wallet(opts.privateKey, provider);
 
-  const tx: any = {
+  const tx: TransactionRequest = {
     to: opts.to,
     value: parseEther(opts.amountEth),
   };
 
   if (opts.gasLimit) tx.gasLimit = opts.gasLimit;
-  if (opts.maxPriorityFeePerGas) tx.maxPriorityFeePerGas = gweiToWei(opts.maxPriorityFeePerGas);
+  if (opts.maxPriorityFeePerGas)
+    tx.maxPriorityFeePerGas = gweiToWei(opts.maxPriorityFeePerGas);
   if (opts.maxFeePerGas) tx.maxFeePerGas = gweiToWei(opts.maxFeePerGas);
 
-  const sent = await wallet.sendTransaction(tx as any);
+  const sent = await wallet.sendTransaction(tx);
   const receipt = await sent.wait(1);
 
   return { txHash: sent.hash, receipt };

@@ -4,44 +4,110 @@ import { getRpcUrl } from './core/contract';
 import * as payment from './payment/index';
 import * as nft from './nft/index';
 
+// owner by @nk4dev
+// this file is vx sdk entry point.
 // Keep named exports for backward compatibility
+
 export { instance };
 export { data as vx };
 
 // Default export for `import vx from "..."` usage
 const vx = {
-	// high-level helpers
-	getRpcUrl,
-	// data helpers (also exposed flat for convenience)
-	data,
-	getBlockNumber: data.getBlockNumber,
-	getBalance: data.getBalance,
-	getGasFees: data.getGasFees,
+  // high-level helpers
+  getRpcUrl,
+  // data helpers (also exposed flat for convenience)
+  data,
+  getBlockNumber: data.getBlockNumber,
+  getBalance: data.getBalance,
+  getGasFees: data.getGasFees,
   // payment API
   payment,
-  // nft API
+  // NFT API
   nft,
   mintNFT: nft.mintNFT,
-  quickMint: nft.quickMint,
-  deployNFT: nft.deployNFT,
-  buildTokenURI: nft.buildTokenURI,
-  DEFAULT_ERC721_ABI: nft.DEFAULT_ERC721_ABI,
-	// legacy
-	instance,
+  // legacy
+  instance,
 };
 
 export default vx;
-export { payment, nft };
+export { payment };
+export { mintNFT } from './nft/index';
+export type { MintNFTOptions, MintNFTResult } from './types/nft';
 
-// CJS/ESM interop: ensure default import from CJS yields usable object with methods
-// without requiring `.default` access in Node ESM.
-// This merges named exports onto the default object and exposes them via module.exports.
-// Safe no-op in pure ESM contexts.
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-declare const module: any | undefined;
+// React component & hooks. `react` is an optional peer dependency, so these
+// are declared here for typing only and attached to module.exports as lazy
+// getters below — `require('vx3')` must work without React installed.
+// `vx3/react` exposes the same API eagerly.
+type ReactApi = typeof import('./front_api/react');
+export declare const Payment: ReactApi['Payment'];
+export declare const SendPayment: ReactApi['SendPayment'];
+export declare const ConnectWallet: ReactApi['ConnectWallet'];
+export declare const GasTracker: ReactApi['GasTracker'];
+export declare const NFTMinter: ReactApi['NFTMinter'];
+export declare const usePayment: ReactApi['usePayment'];
+export declare const usePaymentStatus: ReactApi['usePaymentStatus'];
+export declare const usePaymentDialog: ReactApi['usePaymentDialog'];
+export declare const useWallet: ReactApi['useWallet'];
+export declare const useGasTracker: ReactApi['useGasTracker'];
+
+const REACT_EXPORTS = [
+  'Payment',
+  'SendPayment',
+  'ConnectWallet',
+  'GasTracker',
+  'NFTMinter',
+  'usePayment',
+  'usePaymentStatus',
+  'usePaymentDialog',
+  'useWallet',
+  'useGasTracker',
+] as const;
+
+export type { GasFees } from './core/data';
+export type {
+  Eip1193Provider,
+  WalletStatus,
+  UseWalletOptions,
+} from './types/wallet';
+export type {
+  PaymentMode,
+  PaymentStatus,
+  PaymentResult,
+  PaymentOptions,
+  PaymentProps,
+  PaymentState,
+  PaymentDialogControl,
+} from './types/payment';
+export type {
+  WalletState,
+  ConnectWalletProps,
+  GasFeeData,
+  GasTrackerProps,
+  NFTMinterProps,
+} from './types/front_components';
+
+// CJS interop: the build targets CommonJS, so merge the named exports onto the
+// default-export object and re-expose them as module.exports. This lets both
+// `require('vx3')` and `import vx from 'vx3'` resolve to the same usable object.
+declare const module: NodeModule | undefined;
 try {
-	if (typeof module !== 'undefined' && module && module.exports) {
-		const named = { default: vx, instance, vx: data };
-		module.exports = Object.assign({}, named, vx);
-	}
-} catch {}
+  if (typeof module !== 'undefined' && module?.exports) {
+    const merged = Object.assign(
+      {},
+      module.exports,
+      { default: vx, instance, vx: data },
+      vx
+    );
+    for (const name of REACT_EXPORTS) {
+      Object.defineProperty(merged, name, {
+        enumerable: true,
+        configurable: true,
+        // eslint-disable-next-line @typescript-eslint/no-require-imports
+        get: () => (require('./front_api/react') as ReactApi)[name],
+      });
+    }
+    module.exports = merged;
+  }
+} catch {
+  /* pure ESM context — nothing to merge */
+}

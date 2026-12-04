@@ -1,42 +1,40 @@
-import { ethers } from "ethers";
+import { ethers } from 'ethers';
 
 export function getBlockNumber(provider: string): Promise<number> {
-    let balance: number = 0;
-    const rpcProvider = new ethers.JsonRpcProvider(provider);
-    return rpcProvider.getBlockNumber().then((number) => {
-        balance = number;
-        return balance;
-    });
+  return new ethers.JsonRpcProvider(provider).getBlockNumber();
 }
 
-export function getBalance(provider: string, useraddres: string): Promise<number> {
-    let balance;
-    const rpcProvider = new ethers.JsonRpcProvider(provider);
-    // Check if address is valid before making the request
-    if (!useraddres || useraddres.trim() === '') {
-        throw new Error('Invalid address: Address cannot be empty');
-    }
-    return rpcProvider.getBalance(useraddres).then((userbalance) => {
-        balance = userbalance ? parseFloat(ethers.formatEther(userbalance)) : 0;
-        return balance;
-    }).catch((error) => {
-        console.error(`Error fetching balance for address ${useraddres}:`, (error as Error).message);
-        throw error;
-    });
+export async function getBalance(
+  provider: string,
+  address: string
+): Promise<number> {
+  if (!address || address.trim() === '') {
+    throw new Error('Invalid address: Address cannot be empty');
+  }
+  const balanceWei = await new ethers.JsonRpcProvider(provider).getBalance(
+    address
+  );
+  return balanceWei ? parseFloat(ethers.formatEther(balanceWei)) : 0;
 }
 
+/**
+ * Gas fee data. Every numeric value is a decimal string (gwei for the `*Gwei`
+ * fields, wei for `raw.*`) so the whole object is plain JSON — no BigInt, no
+ * custom `toJSON`.
+ */
 export type GasFees = {
-    unit: 'gwei' | 'wei';
-    gasPriceGwei?: string;
-    maxFeePerGasGwei?: string;
-    maxPriorityFeePerGasGwei?: string;
-    baseFeePerGasGwei?: string;
-    raw: {
-        gasPrice?: bigint | null;
-        maxFeePerGas?: bigint | null;
-        maxPriorityFeePerGas?: bigint | null;
-        baseFeePerGas?: bigint | null;
-    };
+  unit: 'gwei';
+  gasPriceGwei?: string;
+  maxFeePerGasGwei?: string;
+  maxPriorityFeePerGasGwei?: string;
+  baseFeePerGasGwei?: string;
+  /** Raw values in wei, as decimal strings. */
+  raw: {
+    gasPrice: string | null;
+    maxFeePerGas: string | null;
+    maxPriorityFeePerGas: string | null;
+    baseFeePerGas: string | null;
+  };
 };
 
 /**
@@ -44,47 +42,31 @@ export type GasFees = {
  * Uses EIP-1559 fields when available and falls back to legacy gasPrice.
  */
 export async function getGasFees(provider: string): Promise<GasFees> {
-    const rpcProvider = new ethers.JsonRpcProvider(provider);
+  const rpcProvider = new ethers.JsonRpcProvider(provider);
 
-    const [feeData, latestBlock] = await Promise.all([
-        rpcProvider.getFeeData(),
-        rpcProvider.getBlock('latest')
-    ]);
+  const [feeData, latestBlock] = await Promise.all([
+    rpcProvider.getFeeData(),
+    rpcProvider.getBlock('latest'),
+  ]);
 
-    const baseFee = (latestBlock as any)?.baseFeePerGas ?? null; // bigint | null
+  const baseFee = latestBlock?.baseFeePerGas ?? null;
 
-    const toGwei = (v?: bigint | null) => (v != null ? ethers.formatUnits(v, 'gwei') : undefined);
+  const toGwei = (v: bigint | null | undefined) =>
+    v != null ? ethers.formatUnits(v, 'gwei') : undefined;
+  const toWei = (v: bigint | null | undefined) =>
+    v != null ? v.toString() : null;
 
-    const result: GasFees = {
-        unit: 'gwei',
-        gasPriceGwei: toGwei(feeData.gasPrice ?? null),
-        maxFeePerGasGwei: toGwei(feeData.maxFeePerGas ?? null),
-        maxPriorityFeePerGasGwei: toGwei(feeData.maxPriorityFeePerGas ?? null),
-        baseFeePerGasGwei: toGwei(baseFee),
-        raw: {
-            gasPrice: feeData.gasPrice ?? null,
-            maxFeePerGas: feeData.maxFeePerGas ?? null,
-            maxPriorityFeePerGas: feeData.maxPriorityFeePerGas ?? null,
-            baseFeePerGas: baseFee
-        }
-    };
-
-    // Provide JSON-safe serialization to avoid "Do not know how to serialize a BigInt"
-    // JSON.stringify will call toJSON if present on the object
-    (result as unknown as { toJSON: () => unknown }).toJSON = () => ({
-        unit: result.unit,
-        gasPriceGwei: result.gasPriceGwei,
-        maxFeePerGasGwei: result.maxFeePerGasGwei,
-        maxPriorityFeePerGasGwei: result.maxPriorityFeePerGasGwei,
-        baseFeePerGasGwei: result.baseFeePerGasGwei,
-        raw: {
-            gasPrice: result.raw.gasPrice != null ? String(result.raw.gasPrice) : null,
-            maxFeePerGas: result.raw.maxFeePerGas != null ? String(result.raw.maxFeePerGas) : null,
-            maxPriorityFeePerGas: result.raw.maxPriorityFeePerGas != null ? String(result.raw.maxPriorityFeePerGas) : null,
-            baseFeePerGas: result.raw.baseFeePerGas != null ? String(result.raw.baseFeePerGas) : null,
-        },
-    });
-
-    return result;
+  return {
+    unit: 'gwei',
+    gasPriceGwei: toGwei(feeData.gasPrice),
+    maxFeePerGasGwei: toGwei(feeData.maxFeePerGas),
+    maxPriorityFeePerGasGwei: toGwei(feeData.maxPriorityFeePerGas),
+    baseFeePerGasGwei: toGwei(baseFee),
+    raw: {
+      gasPrice: toWei(feeData.gasPrice),
+      maxFeePerGas: toWei(feeData.maxFeePerGas),
+      maxPriorityFeePerGas: toWei(feeData.maxPriorityFeePerGas),
+      baseFeePerGas: toWei(baseFee),
+    },
+  };
 }
-// ...existing code...

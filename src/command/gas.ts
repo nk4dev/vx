@@ -1,5 +1,5 @@
-import { getGasFees } from "../core/data/index";
-import { load_rpc_config } from "../core/rpc/connect";
+import { getGasFees } from '../core/data/index';
+import { getFirstRpcUrl } from '../core/config';
 
 function showHelp() {
   console.log(`\n⛽ VX Gas
@@ -8,6 +8,7 @@ Usage: vx3 gas [--rpc <url>] [--path <vx.config.json>] [--help]\n
 Options:
   --rpc <url>        Direct RPC URL (e.g., http://localhost:8545)
   -p, --path <path>  Path to vx.config.json with an RPC array/object
+  --json             Print the raw fee data as JSON
   --help             Show this help message\n
 Examples:
   vx3 gas --rpc http://localhost:8545
@@ -19,6 +20,8 @@ export async function handleGasCommand(args: string[]) {
     showHelp();
     process.exit(0);
   }
+
+  const json = args.includes('--json');
 
   try {
     // Parse flags
@@ -32,16 +35,16 @@ export async function handleGasCommand(args: string[]) {
     }
 
     if (!rpcUrl) {
-      // Try loading from vx.config.json (may be array or single object)
-      const loaded = load_rpc_config();
-      const first = Array.isArray(loaded) ? loaded[0] : loaded;
-      if (!first || !first.protocol || !first.host || !first.port) {
-        throw new Error('Invalid vx.config.json: expected fields protocol, host, port');
-      }
-      rpcUrl = `${first.protocol}://${first.host}:${first.port}`;
+      // Fall back to the RPC configured in vx.config.json.
+      rpcUrl = getFirstRpcUrl();
     }
 
     const fees = await getGasFees(rpcUrl);
+
+    if (json) {
+      console.log(JSON.stringify({ rpc: rpcUrl, ...fees }, null, 2));
+      process.exit(0);
+    }
 
     const toStr = (v?: string) => (v != null ? `${v} gwei` : 'n/a');
 
@@ -55,7 +58,8 @@ export async function handleGasCommand(args: string[]) {
     process.exit(0);
   } catch (err) {
     const msg = (err as Error)?.message ?? String(err);
-    console.error(`Failed to fetch gas fees: ${msg}`);
+    if (json) console.log(JSON.stringify({ error: msg }));
+    else console.error(`Failed to fetch gas fees: ${msg}`);
     process.exit(1);
   }
 }
