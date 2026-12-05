@@ -4,7 +4,8 @@ import type {
   PaymentResult,
   PaymentMode,
 } from '../types/payment';
-import { ethToWeiHex } from './amount';
+import { DEFAULT_BROWSER_RPC_URL } from './gas';
+import { payViaApi, payViaRpc, payViaWallet } from './rpc-payment';
 
 /* ------------------------------------------------------------------ */
 /*  Internal styles (inline CSS objects — no external CSS dependency)  */
@@ -61,80 +62,6 @@ const styles: Record<string, React.CSSProperties> = {
 };
 
 /* ------------------------------------------------------------------ */
-/*  Payment helpers (same logic as use-payment hook)                   */
-/* ------------------------------------------------------------------ */
-
-/** Parse an API response body, tolerating empty / non-JSON bodies. */
-async function readJson(resp: Response): Promise<{
-  error?: string;
-  txHash?: string;
-  receipt?: Record<string, unknown>;
-}> {
-  const text = await resp.text();
-  try {
-    return text ? JSON.parse(text) : {};
-  } catch {
-    return {};
-  }
-}
-
-async function payViaApi(
-  to: string,
-  amount: string,
-  currency: string,
-  apiEndpoint: string,
-  rpcUrl?: string
-): Promise<PaymentResult> {
-  const resp = await fetch(apiEndpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ to, amountEth: amount, rpcUrl, currency }),
-  });
-  const data = await readJson(resp);
-  if (!resp.ok) {
-    throw new Error(
-      data.error ?? `Payment API request failed (${resp.status})`
-    );
-  }
-  if (!data.txHash) throw new Error('Payment API returned no txHash');
-  return { txHash: data.txHash, receipt: data.receipt };
-}
-
-async function payViaWallet(
-  to: string,
-  amount: string
-): Promise<PaymentResult> {
-  const ethereum = (globalThis as Record<string, unknown>).ethereum as
-    | {
-        request: (a: {
-          method: string;
-          params?: unknown[];
-        }) => Promise<unknown>;
-      }
-    | undefined;
-
-  if (!ethereum) {
-    throw new Error(
-      'No wallet provider found. Please install MetaMask or a compatible wallet.'
-    );
-  }
-
-  const accounts = (await ethereum.request({
-    method: 'eth_requestAccounts',
-  })) as string[];
-  if (!accounts?.length) throw new Error('No accounts available.');
-
-  const valueHex = ethToWeiHex(amount);
-
-  const txHash = (await ethereum.request({
-    method: 'eth_sendTransaction',
-    params: [{ from: accounts[0], to, value: valueHex }],
-  })) as string;
-
-  return { txHash };
-}
-
-/* ------------------------------------------------------------------ */
 /*  <Payment /> component                                              */
 /* ------------------------------------------------------------------ */
 
@@ -158,16 +85,22 @@ export function Payment(props: PaymentProps): React.ReactElement {
     to,
     amount: initialAmount,
     currency = 'ETH',
-    mode: initialMode = 'api',
+    mode: initialMode,
     apiEndpoint = '/api/pay',
     rpcUrl,
     onSuccess,
     onError,
     className,
+    style,
   } = props;
 
   const [amount, setAmount] = useState(initialAmount);
-  const [mode, setMode] = useState<PaymentMode>(initialMode);
+  const [mode, setMode] = useState<PaymentMode>(
+    initialMode ?? (rpcUrl ? 'rpc' : 'wallet')
+  );
+  const [rpcUrlInput, setRpcUrlInput] = useState(
+    rpcUrl ?? DEFAULT_BROWSER_RPC_URL
+  );
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState<PaymentResult | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -179,10 +112,14 @@ export function Payment(props: PaymentProps): React.ReactElement {
     setError(null);
 
     try {
-      const res =
-        mode === 'wallet'
-          ? await payViaWallet(to, amount)
-          : await payViaApi(to, amount, currency, apiEndpoint, rpcUrl);
+      let res: PaymentResult;
+      if (mode === 'wallet') {
+        res = await payViaWallet(to, amount);
+      } else if (mode === 'rpc') {
+        res = await payViaRpc(to, amount, rpcUrlInput);
+      } else {
+        res = await payViaApi(to, amount, currency, apiEndpoint, rpcUrl);
+      }
       setResult(res);
       onSuccess?.(res);
     } catch (err) {
@@ -199,7 +136,7 @@ export function Payment(props: PaymentProps): React.ReactElement {
 
   return h(
     'div',
-    { style: styles.root, className },
+    { style: { ...styles.root, ...style }, className },
 
     h('h3', { style: styles.title }, `Send ${currency}`),
 
@@ -246,10 +183,26 @@ export function Payment(props: PaymentProps): React.ReactElement {
             onChange: (ev: React.ChangeEvent<HTMLSelectElement>) =>
               setMode(ev.target.value as PaymentMode),
           },
-          h('option', { value: 'api' }, 'Backend API'),
-          h('option', { value: 'wallet' }, 'Browser Wallet (MetaMask)')
+          h('option', { value: 'wallet' }, 'Browser Wallet (MetaMask)'),
+          h('option', { value: 'rpc' }, 'Direct RPC Node'),
+          h('option', { value: 'api' }, 'Backend API')
         )
       ),
+
+      // RPC URL (when mode === 'rpc')
+      mode === 'rpc' &&
+        h(
+          'div',
+          { style: styles.row },
+          h('label', { style: styles.label }, 'RPC URL'),
+          h('input', {
+            style: styles.input,
+            type: 'text',
+            value: rpcUrlInput,
+            onChange: (ev: React.ChangeEvent<HTMLInputElement>) =>
+              setRpcUrlInput(ev.target.value),
+          })
+        ),
 
       // Submit
       h(

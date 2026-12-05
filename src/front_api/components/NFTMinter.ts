@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { useWallet } from '../hooks/use-wallet';
-import { ethToWeiHex } from '../amount';
+import { useNFTMinter } from '../hooks/use-nft-minter';
 import type { NFTMinterProps } from '../../types/front_components';
 
 const styles: Record<string, React.CSSProperties> = {
@@ -58,63 +58,49 @@ const styles: Record<string, React.CSSProperties> = {
 };
 
 export function NFTMinter(props: NFTMinterProps): React.ReactElement {
-  const { contractAddress, priceEth, maxPerWallet = 5, className, style, onMintSuccess, onMintError } = props;
-  const { address, connect } = useWallet();
+  const {
+    contractAddress,
+    priceEth,
+    title = '🎨 Mint NFT',
+    mode = 'wallet',
+    apiEndpoint,
+    rpcUrl,
+    maxPerWallet = 5,
+    tokenId,
+    tokenURI,
+    data,
+    className,
+    style,
+    onMintSuccess,
+    onMintError,
+  } = props;
+  const { address } = useWallet();
+  const { mint, loading, txHash, error } = useNFTMinter();
   const [quantity, setQuantity] = useState(1);
-  const [loading, setLoading] = useState(false);
-  const [txHash, setTxHash] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
   const priceNum = parseFloat(priceEth) || 0;
   const totalEth = (priceNum * quantity).toFixed(4);
 
   const handleMint = async () => {
-    setError(null);
-    setTxHash(null);
-    let targetAddress = address;
-
-    if (!targetAddress) {
-      try {
-        const res = await connect();
-        targetAddress = res.address;
-      } catch {
-        return;
-      }
-    }
-
-    if (!targetAddress) return;
-
-    setLoading(true);
     try {
-      const eth = typeof window !== 'undefined' ? window.ethereum : null;
-      if (!eth) throw new Error('No Ethereum wallet found');
-
-      // ERC721 safeMint(address) selector: 0xa0712d68 (mint(uint256)) or 0x40c10f19 (mint(address,uint256)) or 0x1249c58b (mint())
-      // Standard simple mint transaction with value
-      const valueHex = ethToWeiHex(totalEth);
-      const mintedTx = (await eth.request({
-        method: 'eth_sendTransaction',
-        params: [
-          {
-            from: targetAddress,
-            to: contractAddress,
-            value: valueHex,
-            data: '0x1249c58b', // mint() default selector
-          },
-        ],
-      })) as string;
-
-      setTxHash(mintedTx);
-      onMintSuccess?.({ txHash: mintedTx, quantity });
+      const res = await mint({
+        contractAddress,
+        priceEth,
+        quantity,
+        mode,
+        apiEndpoint,
+        rpcUrl,
+        tokenId,
+        tokenURI,
+        data,
+      });
+      onMintSuccess?.({ txHash: res.txHash, quantity: res.quantity });
     } catch (err: unknown) {
       const errorObj =
         err instanceof Error
           ? err
           : new Error(typeof err === 'string' && err ? err : 'Failed to mint NFT');
-      setError(errorObj.message);
       onMintError?.(errorObj);
-    } finally {
-      setLoading(false);
     }
   };
 
@@ -123,7 +109,7 @@ export function NFTMinter(props: NFTMinterProps): React.ReactElement {
   return h(
     'div',
     { style: { ...styles.card, ...style }, className },
-    h('h3', { style: styles.title }, '🎨 Mint NFT'),
+    h('h3', { style: styles.title }, title),
     h('p', { style: styles.desc }, `Contract: ${contractAddress.slice(0, 6)}...${contractAddress.slice(-4)}`),
     h(
       'div',
@@ -173,7 +159,7 @@ export function NFTMinter(props: NFTMinterProps): React.ReactElement {
         disabled: loading,
         onClick: handleMint,
       },
-      loading ? 'Minting...' : address ? `Mint ${quantity} NFT` : 'Connect & Mint'
+      loading ? 'Minting...' : mode !== 'wallet' || address ? `Mint ${quantity} NFT` : 'Connect & Mint'
     ),
     txHash && h('div', { style: styles.success }, `✓ Minted! Tx: ${txHash.slice(0, 10)}...`),
     error && h('div', { style: styles.error }, `Error: ${error}`)

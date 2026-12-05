@@ -36,6 +36,12 @@ jobs:
       - name: Build package
         run: bun run build
 
+      - name: Lint
+        run: bun run lint
+
+      - name: Run tests
+        run: bun run test:ci
+
       - name: Configure temporary scope and registry for GitHub Packages
         run: npm pkg set name="@nk4dev/vx3" publishConfig.registry="https://npm.pkg.github.com/"
 

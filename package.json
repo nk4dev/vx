@@ -83,7 +83,6 @@
   },
   "dependencies": {
     "@vx3/solc-compiler": "github:nk4dev/vx-solc",
-    "commander": "^12.1.0",
     "ethers": "^6.15.0"
   },
   "peerDependencies": {

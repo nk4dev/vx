@@ -70,6 +70,7 @@ describe('ESM & TypeScript declaration outputs', () => {
         usePaymentDialog,
         useWallet,
         useGasTracker,
+        useNFTMinter,
       } from './dist/esm/index.mjs';
       import browserDefault, {
         mintNFT as browserMintNFT,
@@ -81,6 +82,7 @@ describe('ESM & TypeScript declaration outputs', () => {
         NFTMinter as BrowserNFTMinter,
         useWallet as browserUseWallet,
         useGasTracker as browserUseGasTracker,
+        useNFTMinter as browserUseNFTMinter,
       } from './dist/esm/index.browser.mjs';
       import {
         Payment as ReactPayment,
@@ -93,6 +95,7 @@ describe('ESM & TypeScript declaration outputs', () => {
         usePaymentDialog as reactUsePaymentDialog,
         useWallet as reactUseWallet,
         useGasTracker as reactUseGasTracker,
+        useNFTMinter as reactUseNFTMinter,
       } from './dist/esm/front_api/react.mjs';
       import {
         ConnectWallet as VueConnectWallet,
@@ -129,6 +132,7 @@ describe('ESM & TypeScript declaration outputs', () => {
         usePaymentDialog,
         useWallet,
         useGasTracker,
+        useNFTMinter,
       })) {
         assert(typeof fn === 'function', 'root ' + name);
       }
@@ -144,6 +148,7 @@ describe('ESM & TypeScript declaration outputs', () => {
         BrowserNFTMinter,
         browserUseWallet,
         browserUseGasTracker,
+        browserUseNFTMinter,
       })) {
         assert(typeof fn === 'function', 'browser ' + name);
       }
@@ -159,6 +164,7 @@ describe('ESM & TypeScript declaration outputs', () => {
         reactUsePaymentDialog,
         reactUseWallet,
         reactUseGasTracker,
+        reactUseNFTMinter,
       })) {
         assert(typeof fn === 'function', 'react ' + name);
       }

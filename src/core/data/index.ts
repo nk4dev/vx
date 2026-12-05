@@ -1,7 +1,8 @@
-import { ethers } from 'ethers';
+import { jsonRpcCall, formatEther, formatUnits } from '../rpc/client';
 
-export function getBlockNumber(provider: string): Promise<number> {
-  return new ethers.JsonRpcProvider(provider).getBlockNumber();
+export async function getBlockNumber(provider: string): Promise<number> {
+  const hex = await jsonRpcCall<string>(provider, 'eth_blockNumber');
+  return parseInt(hex, 16);
 }
 
 export async function getBalance(
@@ -11,10 +12,11 @@ export async function getBalance(
   if (!address || address.trim() === '') {
     throw new Error('Invalid address: Address cannot be empty');
   }
-  const balanceWei = await new ethers.JsonRpcProvider(provider).getBalance(
-    address
-  );
-  return balanceWei ? parseFloat(ethers.formatEther(balanceWei)) : 0;
+  const hex = await jsonRpcCall<string>(provider, 'eth_getBalance', [
+    address,
+    'latest',
+  ]);
+  return hex ? parseFloat(formatEther(BigInt(hex))) : 0;
 }
 
 /**
@@ -37,35 +39,54 @@ export type GasFees = {
   };
 };
 
+interface RpcBlockHeader {
+  baseFeePerGas?: string | null;
+}
+
 /**
  * Get current gas fee data from an EVM RPC.
  * Uses EIP-1559 fields when available and falls back to legacy gasPrice.
  */
 export async function getGasFees(provider: string): Promise<GasFees> {
-  const rpcProvider = new ethers.JsonRpcProvider(provider);
-
-  const [feeData, latestBlock] = await Promise.all([
-    rpcProvider.getFeeData(),
-    rpcProvider.getBlock('latest'),
+  const [gasPriceHex, priorityHex, latestBlock] = await Promise.all([
+    jsonRpcCall<string | null>(provider, 'eth_gasPrice').catch(() => null),
+    jsonRpcCall<string | null>(provider, 'eth_maxPriorityFeePerGas').catch(
+      () => null
+    ),
+    jsonRpcCall<RpcBlockHeader | null>(provider, 'eth_getBlockByNumber', [
+      'latest',
+      false,
+    ]).catch(() => null),
   ]);
 
-  const baseFee = latestBlock?.baseFeePerGas ?? null;
+  const gasPrice = gasPriceHex ? BigInt(gasPriceHex) : null;
+  const baseFee = latestBlock?.baseFeePerGas
+    ? BigInt(latestBlock.baseFeePerGas)
+    : null;
+  const maxPriorityFeePerGas = priorityHex
+    ? BigInt(priorityHex)
+    : baseFee != null
+      ? 1_500_000_000n
+      : null;
+  const maxFeePerGas =
+    baseFee != null && maxPriorityFeePerGas != null
+      ? baseFee * 2n + maxPriorityFeePerGas
+      : null;
 
-  const toGwei = (v: bigint | null | undefined) =>
-    v != null ? ethers.formatUnits(v, 'gwei') : undefined;
-  const toWei = (v: bigint | null | undefined) =>
-    v != null ? v.toString() : null;
+  const toGwei = (v: bigint | null) =>
+    v != null ? formatUnits(v, 9) : undefined;
+  const toWei = (v: bigint | null) => (v != null ? v.toString() : null);
 
   return {
     unit: 'gwei',
-    gasPriceGwei: toGwei(feeData.gasPrice),
-    maxFeePerGasGwei: toGwei(feeData.maxFeePerGas),
-    maxPriorityFeePerGasGwei: toGwei(feeData.maxPriorityFeePerGas),
+    gasPriceGwei: toGwei(gasPrice),
+    maxFeePerGasGwei: toGwei(maxFeePerGas),
+    maxPriorityFeePerGasGwei: toGwei(maxPriorityFeePerGas),
     baseFeePerGasGwei: toGwei(baseFee),
     raw: {
-      gasPrice: toWei(feeData.gasPrice),
-      maxFeePerGas: toWei(feeData.maxFeePerGas),
-      maxPriorityFeePerGas: toWei(feeData.maxPriorityFeePerGas),
+      gasPrice: toWei(gasPrice),
+      maxFeePerGas: toWei(maxFeePerGas),
+      maxPriorityFeePerGas: toWei(maxPriorityFeePerGas),
       baseFeePerGas: toWei(baseFee),
     },
   };

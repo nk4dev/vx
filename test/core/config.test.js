@@ -78,6 +78,31 @@ describe('loadVxConfig()', () => {
     fs.writeFileSync(p, JSON.stringify([{ host: 'h', port: 1, protocol: 'http' }]));
     expect(freshModule().loadVxConfig({ path: p })).toHaveLength(1);
   });
+
+  it('loads vx.config.js exporting an array', () => {
+    fs.writeFileSync(
+      path.join(tmp, 'vx.config.js'),
+      `module.exports = [{ host: 'localhost', port: 8545, protocol: 'http', type: 'rpc' }];`
+    );
+    expect(freshModule().getFirstRpcUrl()).toBe('http://localhost:8545');
+  });
+
+  it('loads vx.config.js exporting a function or { endpoints }', () => {
+    fs.writeFileSync(
+      path.join(tmp, 'vx.config.js'),
+      `module.exports = () => ({ endpoints: [{ host: '127.0.0.1', port: 9545, protocol: 'http' }] });`
+    );
+    expect(freshModule().getFirstRpcUrl()).toBe('http://127.0.0.1:9545');
+  });
+
+  it('prefers vx.config.js over vx.config.json when both exist', () => {
+    write(tmp, [{ host: 'json.local', port: 8545, protocol: 'http' }]);
+    fs.writeFileSync(
+      path.join(tmp, 'vx.config.js'),
+      `module.exports = [{ host: 'js.local', port: 8545, protocol: 'http' }];`
+    );
+    expect(freshModule().getFirstRpcUrl()).toBe('http://js.local:8545');
+  });
 });
 
 describe('getFirstRpcUrl() / getRpcEndpoints() / toRpcUrl()', () => {

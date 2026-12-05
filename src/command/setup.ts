@@ -194,6 +194,15 @@ async function setupReact(sdkVersion?: string) {
         copyRecursiveSync(src, dest);
       }
     }
+    const hasConfig =
+      fs.existsSync(path.join(cwd, 'vx.config.js')) ||
+      fs.existsSync(path.join(cwd, 'vx.config.json'));
+    if (!hasConfig) {
+      const cfgSrc = path.join(templateRoot, 'vx.config.js');
+      if (fs.existsSync(cfgSrc)) {
+        copyRecursiveSync(cfgSrc, path.join(cwd, 'vx.config.js'));
+      }
+    }
     console.log(
       '✔  Copied React template files (Payment / WalletConnect components, hooks, demo app).'
     );

@@ -29,6 +29,7 @@ export { usePaymentStatus } from './hooks/use-payment-status';
 export { usePaymentDialog } from './hooks/use-payment-dialog';
 export { useWallet } from './hooks/use-wallet';
 export { useGasTracker } from './hooks/use-gas-tracker';
+export { useNFTMinter } from './hooks/use-nft-minter';
 
 // Types
 export type {
@@ -46,5 +47,10 @@ export type {
   ConnectWalletProps,
   GasFeeData,
   GasTrackerProps,
+  NFTMintMode,
+  NFTMintStatus,
+  NFTMintOptions,
+  NFTMintResult,
+  NFTMintState,
   NFTMinterProps,
 } from '../types/front_components';

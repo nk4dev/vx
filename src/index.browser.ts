@@ -19,6 +19,7 @@ export {
   usePaymentDialog,
   useWallet,
   useGasTracker,
+  useNFTMinter,
   sendETHRequestQuery,
 } from './front_api/react';
 
@@ -55,5 +56,10 @@ export type {
   ConnectWalletProps,
   GasFeeData,
   GasTrackerProps,
+  NFTMintMode,
+  NFTMintStatus,
+  NFTMintOptions,
+  NFTMintResult,
+  NFTMintState,
   NFTMinterProps,
 } from './types/front_components';

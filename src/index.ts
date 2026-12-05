@@ -49,6 +49,7 @@ export declare const usePaymentStatus: ReactApi['usePaymentStatus'];
 export declare const usePaymentDialog: ReactApi['usePaymentDialog'];
 export declare const useWallet: ReactApi['useWallet'];
 export declare const useGasTracker: ReactApi['useGasTracker'];
+export declare const useNFTMinter: ReactApi['useNFTMinter'];
 
 const REACT_EXPORTS = [
   'Payment',
@@ -61,6 +62,7 @@ const REACT_EXPORTS = [
   'usePaymentDialog',
   'useWallet',
   'useGasTracker',
+  'useNFTMinter',
 ] as const;
 
 export type { GasFees } from './core/data';
@@ -83,6 +85,11 @@ export type {
   ConnectWalletProps,
   GasFeeData,
   GasTrackerProps,
+  NFTMintMode,
+  NFTMintStatus,
+  NFTMintOptions,
+  NFTMintResult,
+  NFTMintState,
   NFTMinterProps,
 } from './types/front_components';
 

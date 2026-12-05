@@ -5,7 +5,7 @@ import {
   SDK_DEPENDENCY_RANGE,
 } from '../config';
 
-type TemplateName = 'react' | 'vue';
+export type TemplateName = 'react' | 'vue';
 
 type TemplateSpec = {
   templateDir: string;
@@ -16,7 +16,7 @@ type TemplateSpec = {
   devDependencies: Record<string, string>;
 };
 
-type GenerateOptions = {
+export type GenerateOptions = {
   targetDirArg?: string;
   debugLocal: boolean;
   sdkVersion?: string;
@@ -27,7 +27,7 @@ const TEMPLATE_SPECS: Record<TemplateName, TemplateSpec> = {
   react: {
     templateDir: 'react-template',
     description: 'Vite + React + TypeScript vx3 demo',
-    entries: ['index.html', 'vite.config.ts', 'tsconfig.json', 'src'],
+    entries: ['index.html', 'vite.config.ts', 'tsconfig.json', 'vx.config.js', 'src'],
     scripts: {
       dev: 'vite',
       build: 'tsc && vite build',
@@ -48,7 +48,7 @@ const TEMPLATE_SPECS: Record<TemplateName, TemplateSpec> = {
   vue: {
     templateDir: 'vue-template',
     description: 'Vite + Vue + TypeScript payment demo',
-    entries: ['index.html', 'vite.config.ts', 'tsconfig.json', 'src'],
+    entries: ['index.html', 'vite.config.ts', 'tsconfig.json', 'vx.config.js', 'src'],
     scripts: {
       dev: 'vite',
       build: 'vue-tsc --noEmit && vite build',
@@ -171,7 +171,15 @@ function listGeneratableLibraries(): void {
   }
 }
 
-function generateTemplate(
+export const AVAILABLE_TEMPLATES = Object.keys(
+  TEMPLATE_SPECS
+) as TemplateName[];
+
+export function isTemplateName(name: string): name is TemplateName {
+  return Object.prototype.hasOwnProperty.call(TEMPLATE_SPECS, name);
+}
+
+export function generateTemplate(
   templateName: TemplateName,
   options: GenerateOptions
 ): void {

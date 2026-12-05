@@ -1,9 +1,11 @@
+import type { CSSProperties } from 'react';
+
 /**
  * Shared payment types used by React components, hooks, and the core SDK.
  */
 
 /** Payment communication mode */
-export type PaymentMode = 'api' | 'wallet';
+export type PaymentMode = 'rpc' | 'wallet' | 'api';
 
 /** Transaction lifecycle status */
 export type PaymentStatus = 'idle' | 'pending' | 'success' | 'error';
@@ -38,6 +40,8 @@ export interface PaymentProps {
   onError?: (error: Error) => void;
   /** Optional CSS class name applied to the root container */
   className?: string;
+  /** Optional inline styles applied to the root container */
+  style?: CSSProperties;
 }
 
 /** State shape returned by usePaymentStatus */

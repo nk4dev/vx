@@ -1,39 +1,38 @@
 'use strict';
 
-const mockGetFeeData = jest.fn();
-const mockGetBlock = jest.fn();
-
-jest.mock('ethers', () => {
-  const actual = jest.requireActual('ethers');
-  return {
-    ...actual,
-    ethers: {
-      ...actual.ethers,
-      JsonRpcProvider: jest.fn().mockImplementation(() => ({
-        getFeeData: mockGetFeeData,
-        getBlock: mockGetBlock,
-        getBlockNumber: jest.fn().mockResolvedValue(123),
-      })),
-    },
-  };
-});
-
 const { getGasFees, getBlockNumber } = require('../../dist/core/data/index');
+
+const ORIGINAL_FETCH = global.fetch;
+
+function mockRpc(handlers) {
+  global.fetch = jest.fn(async (_url, init) => {
+    const body = JSON.parse(init.body);
+    const result = handlers[body.method] ? handlers[body.method](body.params) : null;
+    return {
+      ok: true,
+      status: 200,
+      json: async () => ({ jsonrpc: '2.0', id: body.id, result }),
+    };
+  });
+}
 
 describe('getGasFees()', () => {
   beforeEach(() => {
-    mockGetFeeData.mockResolvedValue({
-      gasPrice: 20000000000n,
-      maxFeePerGas: 30000000000n,
-      maxPriorityFeePerGas: 1000000000n,
+    mockRpc({
+      eth_gasPrice: () => '0x4a817c800', // 20 Gwei
+      eth_maxPriorityFeePerGas: () => '0x3b9aca00', // 1 Gwei
+      eth_getBlockByNumber: () => ({ baseFeePerGas: '0x37e11d600' }), // 15 Gwei
     });
-    mockGetBlock.mockResolvedValue({ baseFeePerGas: 15000000000n });
+  });
+
+  afterEach(() => {
+    global.fetch = ORIGINAL_FETCH;
   });
 
   it('returns gwei strings and wei strings — no BigInt in the shape', async () => {
     const fees = await getGasFees('http://localhost:8545');
     expect(fees.baseFeePerGasGwei).toBe('15.0');
-    expect(fees.maxFeePerGasGwei).toBe('30.0');
+    expect(fees.maxFeePerGasGwei).toBe('31.0');
     expect(fees.raw.gasPrice).toBe('20000000000');
     expect(typeof fees.raw.baseFeePerGas).toBe('string');
   });
@@ -47,11 +46,10 @@ describe('getGasFees()', () => {
   });
 
   it('tolerates a missing base fee (pre-EIP-1559 / null block)', async () => {
-    mockGetBlock.mockResolvedValue(null);
-    mockGetFeeData.mockResolvedValue({
-      gasPrice: 5000000000n,
-      maxFeePerGas: null,
-      maxPriorityFeePerGas: null,
+    mockRpc({
+      eth_gasPrice: () => '0x12a05f200', // 5 Gwei
+      eth_maxPriorityFeePerGas: () => null,
+      eth_getBlockByNumber: () => null,
     });
     const fees = await getGasFees('http://localhost:8545');
     expect(fees.baseFeePerGasGwei).toBeUndefined();
@@ -61,7 +59,14 @@ describe('getGasFees()', () => {
 });
 
 describe('getBlockNumber()', () => {
+  afterEach(() => {
+    global.fetch = ORIGINAL_FETCH;
+  });
+
   it('resolves the provider block number', async () => {
+    mockRpc({
+      eth_blockNumber: () => '0x7b', // 123
+    });
     await expect(getBlockNumber('http://localhost:8545')).resolves.toBe(123);
   });
 });

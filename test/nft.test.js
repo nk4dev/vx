@@ -113,4 +113,79 @@ describe('mintNFT() — function selection', () => {
       /Provide --id .* or --uri/
     );
   });
+
+  it('supports tokenId: 0n (falsy but valid)', async () => {
+    await mintNFT({ ...BASE, to: '0xTo', tokenId: 0n });
+    expect(mint).toHaveBeenCalledWith('0xTo', 0n, {});
+  });
+
+  it('passes both tokenId and tokenURI when explicit functionName is given', async () => {
+    await mintNFT({
+      ...BASE,
+      to: '0xTo',
+      functionName: 'mint',
+      tokenId: 5n,
+      tokenURI: 'ipfs://meta',
+    });
+    expect(mint).toHaveBeenCalledWith('0xTo', 5n, 'ipfs://meta', {});
+  });
+});
+
+describe('mintNFT() — overrides, custom ABI & errors', () => {
+  it('forwards gasLimit, maxFeePerGas, and maxPriorityFeePerGas overrides', async () => {
+    await mintNFT({
+      ...BASE,
+      tokenId: 1n,
+      gasLimit: 250000,
+      maxFeePerGas: '20',
+      maxPriorityFeePerGas: '2',
+    });
+    expect(mint).toHaveBeenCalledWith('0xSignerAddress', 1n, {
+      gasLimit: 250000,
+      maxFeePerGas: 20_000_000_000n,
+      maxPriorityFeePerGas: 2_000_000_000n,
+    });
+  });
+
+  it('uses custom ABI when provided', async () => {
+    const customAbi = ['function customMint(address to) public'];
+    await mintNFT({
+      ...BASE,
+      abi: customAbi,
+      functionName: 'mint',
+    });
+    expect(Contract).toHaveBeenCalledWith(
+      BASE.contractAddress,
+      customAbi,
+      expect.anything()
+    );
+  });
+
+  it.each([null, ''])(
+    'refuses to mint when getCode returns %p',
+    async (emptyCode) => {
+      getCode.mockResolvedValueOnce(emptyCode);
+      await expect(mintNFT({ ...BASE, tokenId: 1n })).rejects.toThrow(
+        /No contract found/
+      );
+      expect(mint).not.toHaveBeenCalled();
+    }
+  );
+
+  it('propagates contract revert errors', async () => {
+    mint.mockRejectedValueOnce(new Error('execution reverted: Max supply reached'));
+    await expect(mintNFT({ ...BASE, tokenId: 1n })).rejects.toThrow(
+      /Max supply reached/
+    );
+  });
+
+  it('propagates tx.wait(1) errors', async () => {
+    mint.mockResolvedValueOnce({
+      hash: '0xminthash',
+      wait: jest.fn().mockRejectedValueOnce(new Error('receipt timeout')),
+    });
+    await expect(mintNFT({ ...BASE, tokenId: 1n })).rejects.toThrow(
+      /receipt timeout/
+    );
+  });
 });

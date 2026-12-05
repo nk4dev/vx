@@ -1,4 +1,5 @@
-import { Command } from 'commander';
+import * as fs from 'fs';
+import * as path from 'path';
 import { SDK_VERSION, API_VERSION, NAME } from '../config';
 import shellHandler from './input';
 import localServer from '../server/dev';
@@ -8,170 +9,271 @@ import { init } from './pjmake';
 import { setup } from './setup';
 import { handlePayCommand } from './pay';
 import { handleIpfsCommand } from './ipfs';
-import { handleGenerateCommand } from './generate';
+import {
+  handleGenerateCommand,
+  AVAILABLE_TEMPLATES,
+  isTemplateName,
+  generateTemplate,
+} from './generate';
 import { handleCompileCommand } from './compile';
 import { handleDashCommand } from './dash';
 import { handleNftCommand } from './nft';
 
-type RawHandler = (args: string[]) => unknown;
+const HELP_TEXT = `Usage: vx3 [options] [command]
 
-/**
- * Register a "pass-through" subcommand: commander owns the name / description /
- * help listing, but every token after the subcommand is forwarded verbatim to
- * the existing handler, which does its own flag parsing.
- */
-function passThrough(
-  program: Command,
-  name: string,
-  description: string,
-  handler: RawHandler
-): void {
-  program
-    .command(name)
-    .description(description)
-    .helpOption(false)
-    .allowUnknownOption(true)
-    .allowExcessArguments(true)
-    .argument('[args...]')
-    .action(async (args: string[] = []) => {
-      await handler(args);
-    });
+${NAME} SDK — Web3 developer toolkit (platform API v${API_VERSION})
+
+Options:
+  -v, --version   Show SDK version
+  -h, --help      Display help for command
+
+Commands:
+  init [name]     Initialize a new project in the current directory
+  create [name]   Scaffold a new project (interactive when name is omitted)
+  api             Start the local helper API server (proxies block/gas/pay to your RPC)
+  rpc [args...]   Manage RPC endpoints in vx.config.json / vx.config.js (subcommands: init, list)
+  setup <target>  Add Hardhat or a React frontend to the current project
+  pay [args...]   Send a transaction: vx3 pay <to> <amount> [--rpc <url>]
+  gas [args...]   Estimate current gas fees for the configured RPC
+  ipfs [args...]  Pin / fetch content via IPFS
+  generate        Generate a framework template (react, vue)
+  compile         Compile Solidity with the VXC custom compiler
+  nft             NFT operations: vx3 nft mint <contract> [...]
+  dash            Open the real-time developer dashboard
+  sol [sub]       Solidity helper samples
+  info            Show the remote VX platform version
+  help            Display help for command
+`;
+
+function printCreateHelp(): void {
+  console.log(`Usage: vx3 create [name] [options]
+
+Scaffold a new project (interactive when name is omitted)
+
+Options:
+  -t, --template <template>  framework template to scaffold (react | vue)
+      --sdk-version <version> vx3 version to depend on (with --template)
+      --debug                link the local vx3 package (with --template)
+  -h, --help                 Display help for command`);
 }
 
-export function buildProgram(): Command {
-  const program = new Command();
+function handleCreateCommand(args: string[]): void {
+  if (args.includes('--help') || args.includes('-h')) {
+    printCreateHelp();
+    return;
+  }
 
-  program
-    .name('vx3')
-    .description(`${NAME} SDK — Web3 developer toolkit (platform API v${API_VERSION})`)
-    .version(SDK_VERSION, '-v, --version', 'Show SDK version')
-    .enablePositionalOptions()
-    .showHelpAfterError('(run "vx3 help" for usage)')
-    .configureHelp({ sortSubcommands: false });
+  let name: string | undefined;
+  let templateArg: string | undefined;
+  let sdkVersion: string | undefined;
+  let debug = false;
 
-  program
-    .command('init')
-    .description('Initialize a new project in the current directory')
-    .argument('[name]', 'project directory name')
-    .action((name?: string) => init(name));
-
-  program
-    .command('create')
-    .description('Scaffold a new project (interactive when name is omitted)')
-    .argument('[name]', 'project directory name')
-    .action((name?: string) => {
-      if (name) init(name);
-      else shellHandler();
-    });
-
-  program
-    .command('api')
-    .description('Start the local helper API server (proxies block/gas/pay to your RPC)')
-    .helpOption(false)
-    .allowUnknownOption(true)
-    .allowExcessArguments(true)
-    .action(() => {
-      localServer();
-    });
-
-  // Backwards-compatible alias for `api`.
-  program
-    .command('node', { hidden: true })
-    .helpOption(false)
-    .allowUnknownOption(true)
-    .allowExcessArguments(true)
-    .action(() => {
-      localServer();
-    });
-
-  program
-    .command('rpc')
-    .description('Manage RPC endpoints in vx.config.json (subcommands: init, list)')
-    .helpOption(false)
-    .allowUnknownOption(true)
-    .allowExcessArguments(true)
-    .argument('[args...]')
-    .action(() => rpc());
-
-  program
-    .command('setup')
-    .description('Add Hardhat or a React frontend to the current project')
-    .argument('<target>', 'hardhat | react')
-    .option(
-      '--sdk-version <version>',
-      'vx3 version for the react target (default: latest published)'
-    )
-    .action(async (target: string, opts: { sdkVersion?: string }) => {
-      if (target !== 'hardhat' && target !== 'react') {
-        console.error('Unknown setup target. Available: hardhat, react');
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === '-t' || arg === '--template') {
+      const next = args[++i];
+      if (!next) {
+        console.error(`Missing value for ${arg}`);
         process.exitCode = 1;
         return;
       }
-      await setup(target, opts.sdkVersion);
-    });
-
-  passThrough(program, 'pay', 'Send a transaction: vx3 pay <to> <amount> [--rpc <url>]', handlePayCommand);
-  passThrough(program, 'gas', 'Estimate current gas fees for the configured RPC', handleGasCommand);
-  passThrough(program, 'ipfs', 'Pin / fetch content via IPFS', handleIpfsCommand);
-  passThrough(program, 'generate', 'Generate a framework template (react, vue)', handleGenerateCommand);
-  passThrough(program, 'compile', 'Compile Solidity with the VXC custom compiler', handleCompileCommand);
-  passThrough(program, 'nft', 'NFT operations: vx3 nft mint <contract> [...]', handleNftCommand);
-  passThrough(program, 'dash', 'Open the real-time developer dashboard', handleDashCommand);
-
-  program
-    .command('sol')
-    .description('Solidity helper samples')
-    .argument('[sub]', 'e.g. "hello"')
-    .action((sub?: string) => {
-      if (sub === 'hello') {
-        console.log('hello world');
+      templateArg = next;
+    } else if (arg.startsWith('--template=')) {
+      templateArg = arg.slice('--template='.length);
+    } else if (arg === '--sdk-version') {
+      const next = args[++i];
+      if (!next) {
+        console.error('Missing value for --sdk-version');
+        process.exitCode = 1;
         return;
       }
-      console.error('Unknown sol subcommand');
+      sdkVersion = next;
+    } else if (arg.startsWith('--sdk-version=')) {
+      sdkVersion = arg.slice('--sdk-version='.length);
+    } else if (arg === '--debug') {
+      debug = true;
+    } else if (!arg.startsWith('-') && !name) {
+      name = arg;
+    }
+  }
+
+  if (templateArg) {
+    const template = templateArg.trim().toLowerCase();
+    if (!isTemplateName(template)) {
+      console.error(
+        `Unknown template: "${templateArg}". Available templates: ${AVAILABLE_TEMPLATES.join(', ')}`
+      );
       process.exitCode = 1;
-    });
+      return;
+    }
 
-  program
-    .command('info')
-    .description('Show the remote VX platform version')
-    .action(async () => {
-      console.log('Checking project...');
-      try {
-        const res = await fetch('https://api.varius.technology/version', {
-          signal: AbortSignal.timeout(5000),
-        });
-        const json = (await res.json()) as { version?: string };
-        console.log('Info: version', json.version);
-      } catch (err) {
-        console.error(
-          `Could not reach api.varius.technology: ${(err as Error).message}`
-        );
-        process.exitCode = 1;
-      } finally {
-        // Node's fetch (undici) can leave a keep-alive/connect handle open
-        // after an aborted or completed request, which keeps the event loop
-        // alive well past the point the command has finished its own work.
-        // This is a one-shot command, so force the process to exit rather
-        // than wait on that handle.
-        process.exit(process.exitCode ?? 0);
-      }
-    });
+    const targetName = name || `my-vx-${template}-app`;
+    if (
+      path.isAbsolute(targetName) ||
+      targetName.split(/[\\/]/).some((seg) => seg === '..' || seg === '.') ||
+      targetName.includes('\0')
+    ) {
+      console.error(
+        `Invalid project name: "${targetName}". It must not be an absolute path or contain "..".`
+      );
+      process.exitCode = 1;
+      return;
+    }
 
-  return program;
+    const projectDirPath = path.join(process.cwd(), targetName);
+    if (fs.existsSync(projectDirPath)) {
+      console.error(`Directory already exists at: ${projectDirPath}`);
+      process.exitCode = 1;
+      return;
+    }
+
+    try {
+      generateTemplate(template, {
+        targetDirArg: targetName,
+        debugLocal: debug,
+        sdkVersion,
+      });
+    } catch (err) {
+      console.error(`Failed to create project: ${(err as Error).message}`);
+      process.exitCode = 1;
+    }
+    return;
+  }
+
+  if (name) init(name);
+  else shellHandler();
+}
+
+async function handleSetupCommand(args: string[]): Promise<void> {
+  if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
+    console.log(`Usage: vx3 setup <target> [--sdk-version <version>]
+
+Add Hardhat or a React frontend to the current project
+
+Arguments:
+  target                   hardhat | react
+
+Options:
+  --sdk-version <version>  vx3 version for the react target (default: latest published)`);
+    return;
+  }
+
+  let target: string | undefined;
+  let sdkVersion: string | undefined;
+
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === '--sdk-version') {
+      sdkVersion = args[++i];
+    } else if (arg.startsWith('--sdk-version=')) {
+      sdkVersion = arg.slice('--sdk-version='.length);
+    } else if (!arg.startsWith('-') && !target) {
+      target = arg;
+    }
+  }
+
+  if (target !== 'hardhat' && target !== 'react') {
+    console.error('Unknown setup target. Available: hardhat, react');
+    process.exitCode = 1;
+    return;
+  }
+  await setup(target, sdkVersion);
+}
+
+async function handleInfoCommand(): Promise<void> {
+  console.log('Checking project...');
+  try {
+    const res = await fetch('https://api.varius.technology/version', {
+      signal: AbortSignal.timeout(5000),
+    });
+    const json = (await res.json()) as { version?: string };
+    console.log('Info: version', json.version);
+  } catch (err) {
+    console.error(
+      `Could not reach api.varius.technology: ${(err as Error).message}`
+    );
+    process.exitCode = 1;
+  } finally {
+    process.exit(process.exitCode ?? 0);
+  }
 }
 
 export default async function main(argv?: string[]): Promise<void> {
-  const program = buildProgram();
-
-  // With no arguments, show help instead of doing nothing.
   const effectiveArgv = argv ?? process.argv;
-  if (effectiveArgv.length <= 2) {
-    program.outputHelp();
+  const args = effectiveArgv.slice(2);
+
+  if (args.length === 0) {
+    console.log(HELP_TEXT);
+    return;
+  }
+
+  const cmd = args[0];
+  const rest = args.slice(1);
+
+  if (cmd === '-v' || cmd === '--version') {
+    console.log(SDK_VERSION);
+    return;
+  }
+
+  if (cmd === 'help' || cmd === '--help' || cmd === '-h') {
+    console.log(HELP_TEXT);
     return;
   }
 
   try {
-    await program.parseAsync(effectiveArgv);
+    switch (cmd) {
+      case 'init':
+        init(rest[0]);
+        return;
+      case 'create':
+        handleCreateCommand(rest);
+        return;
+      case 'api':
+      case 'node':
+        localServer();
+        return;
+      case 'rpc':
+        rpc();
+        return;
+      case 'setup':
+        await handleSetupCommand(rest);
+        return;
+      case 'pay':
+        await handlePayCommand(rest);
+        return;
+      case 'gas':
+        await handleGasCommand(rest);
+        return;
+      case 'ipfs':
+        await handleIpfsCommand(rest);
+        return;
+      case 'generate':
+        await handleGenerateCommand(rest);
+        return;
+      case 'compile':
+        await handleCompileCommand(rest);
+        return;
+      case 'nft':
+        await handleNftCommand(rest);
+        return;
+      case 'dash':
+        await handleDashCommand(rest);
+        return;
+      case 'sol':
+        if (rest[0] === 'hello') {
+          console.log('hello world');
+          return;
+        }
+        console.error('Unknown sol subcommand');
+        process.exitCode = 1;
+        return;
+      case 'info':
+        await handleInfoCommand();
+        return;
+      default:
+        console.error(`error: unknown command '${cmd}'\n(run "vx3 help" for usage)`);
+        process.exitCode = 1;
+    }
   } catch (err) {
     console.error(`Error: ${(err as Error).message}`);
     process.exit(1);

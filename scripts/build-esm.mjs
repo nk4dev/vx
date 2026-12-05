@@ -90,6 +90,7 @@ export const usePaymentStatus = makeReactExport('usePaymentStatus');
 export const usePaymentDialog = makeReactExport('usePaymentDialog');
 export const useWallet = makeReactExport('useWallet');
 export const useGasTracker = makeReactExport('useGasTracker');
+export const useNFTMinter = makeReactExport('useNFTMinter');
 `;
 
 const esmIndexPath = path.join(rootDir, 'dist/esm/index.mjs');
