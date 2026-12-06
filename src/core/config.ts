@@ -31,6 +31,31 @@ export interface RpcConfig {
 
 export type RpcConfigArray = RpcConfig[];
 
+export interface CompilerConfig {
+  entry?: string;
+  entries?: string[];
+  exclude?: string[];
+  outDir?: string;
+  basePath?: string;
+  optimizer?: { enabled: boolean; runs?: number };
+  evmVersion?: string;
+  viaIR?: boolean;
+  remappings?: Record<string, string>;
+  autoRemappings?: boolean;
+  includePaths?: string[];
+  metadata?: boolean;
+  solcVersion?: string;
+  solcCacheDir?: string;
+  autoDownloadSolc?: boolean;
+  cache?: boolean;
+  cacheDir?: string;
+  gasEstimates?: boolean;
+  storageLayout?: boolean;
+  emitStandardJson?: boolean;
+  emitTypes?: boolean | string;
+  sizeWarning?: boolean;
+}
+
 /** Thrown for any missing / malformed / invalid vx.config.json. */
 export class VxConfigError extends Error {
   constructor(message: string) {
@@ -132,6 +157,15 @@ export function loadVxConfig(options: LoadOptions = {}): RpcConfigArray {
         `${source}: invalid JSON — ${(err as Error).message}`
       );
     }
+    if (
+      parsed &&
+      typeof parsed === 'object' &&
+      !Array.isArray(parsed) &&
+      'endpoints' in parsed &&
+      Array.isArray((parsed as { endpoints?: unknown }).endpoints)
+    ) {
+      parsed = (parsed as { endpoints: unknown[] }).endpoints;
+    }
   }
 
   const arr: RpcConfigArray = Array.isArray(parsed)
@@ -139,6 +173,66 @@ export function loadVxConfig(options: LoadOptions = {}): RpcConfigArray {
     : [parsed as RpcConfig];
   validateRpcConfigArray(arr, source);
   return arr;
+}
+
+/**
+ * Load the optional `compiler` (or `compile`) section from `vx.config.js` / `vx.config.json`.
+ * Returns `null` when no config file or no compiler section is present.
+ */
+export function loadCompilerConfig(options: LoadOptions = {}): CompilerConfig | null {
+  let source: string | undefined;
+  for (const candidate of candidatePaths(options.path)) {
+    if (fs.existsSync(candidate)) {
+      source = candidate;
+      break;
+    }
+  }
+  if (source === undefined) {
+    if (options.optional) return null;
+    throw new VxConfigError(
+      `vx.config.js / ${CONFIG_FILENAME} not found. Run "vx3 rpc init" to create one.`
+    );
+  }
+
+  let rawObj: unknown;
+  if (source.endsWith('.js') || source.endsWith('.cjs')) {
+    const resolved = path.resolve(source);
+    try {
+      if (nodeRequire.cache && resolved in nodeRequire.cache) {
+        delete nodeRequire.cache[resolved];
+      }
+      let exported = nodeRequire(resolved) as unknown;
+      if (exported && typeof exported === 'object' && 'default' in exported) {
+        exported = (exported as { default: unknown }).default;
+      }
+      if (typeof exported === 'function') {
+        exported = (exported as () => unknown)();
+      }
+      rawObj = exported;
+    } catch (err) {
+      throw new VxConfigError(
+        `${source}: failed to load JS config — ${(err as Error).message}`
+      );
+    }
+  } else {
+    try {
+      rawObj = JSON.parse(fs.readFileSync(source, 'utf-8'));
+    } catch (err) {
+      throw new VxConfigError(
+        `${source}: invalid JSON — ${(err as Error).message}`
+      );
+    }
+  }
+
+  if (!rawObj || typeof rawObj !== 'object' || Array.isArray(rawObj)) {
+    return null;
+  }
+  const rec = rawObj as Record<string, unknown>;
+  const section = rec.compiler ?? rec.compile;
+  if (!section || typeof section !== 'object' || Array.isArray(section)) {
+    return null;
+  }
+  return section as CompilerConfig;
 }
 
 /**
