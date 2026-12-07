@@ -188,3 +188,24 @@ describe('VXCompiler.compile()', () => {
     expect(compileCalls).toBe(1);
   });
 });
+
+describe('@vx3/solc-compiler v0.2.0 API contract', () => {
+  it('exports formatSizeReport, watchCompile, parseArgs, printHelp, and VXCompiler.compileAsync', () => {
+    const solcPkg = require('@vx3/solc-compiler');
+    expect(typeof solcPkg.VXCompiler).toBe('function');
+    expect(typeof solcPkg.VXCompiler.prototype.compileAsync).toBe('function');
+    expect(typeof solcPkg.formatSizeReport).toBe('function');
+    expect(typeof solcPkg.watchCompile).toBe('function');
+    expect(typeof solcPkg.parseArgs).toBe('function');
+    expect(typeof solcPkg.printHelp).toBe('function');
+
+    const report = solcPkg.formatSizeReport([]);
+    expect(typeof report).toBe('string');
+
+    const parsed = solcPkg.parseArgs(['contracts', '--sizes', '--watch', '--cache']);
+    expect(parsed.entries).toEqual(['contracts']);
+    expect(parsed.sizes).toBe(true);
+    expect(parsed.watch).toBe(true);
+    expect(parsed.cache).toBe(true);
+  });
+});
