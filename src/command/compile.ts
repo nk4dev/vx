@@ -6,7 +6,9 @@ import {
   formatSizeReport,
   watchCompile,
   type CliArgs,
+  type CompileError,
   type CompileOptions,
+  type CompileResult,
 } from '@vx3/solc-compiler';
 import { loadCompilerConfig } from '../core/config';
 
@@ -78,7 +80,7 @@ export async function handleCompileCommand(argv: string[]): Promise<void> {
   if (args.watch) {
     const watcher = watchCompile(compiler, {
       ...compileOpts,
-      onCompile: (result, changedFile) => {
+      onCompile: (result: CompileResult, changedFile?: string) => {
         if (changedFile) {
           console.log(`\nvxc: change detected in ${changedFile}`);
         }
@@ -86,14 +88,14 @@ export async function handleCompileCommand(argv: string[]): Promise<void> {
           const stream = e.severity === 'error' ? console.error : console.warn;
           stream(`[${e.severity}] ${e.message}`);
         }
-        if (!result.errors.some((e) => e.severity === 'error')) {
+        if (!result.errors.some((e: CompileError) => e.severity === 'error')) {
           if (args.sizes) console.log(formatSizeReport(result.artifacts));
           console.log(
             `✅ vxc: compiled ${result.artifacts.length} contract(s) → ${outDir}${result.cached ? ' (cached)' : ''}`
           );
         }
       },
-      onError: (err) => {
+      onError: (err: unknown) => {
         console.error(`vx3 compile: ${err instanceof Error ? err.message : String(err)}`);
       },
     });
@@ -106,11 +108,18 @@ export async function handleCompileCommand(argv: string[]): Promise<void> {
     return;
   }
 
-  const result = await compiler.compileAsync(compileOpts);
+  let result: CompileResult;
+  try {
+    result = await compiler.compileAsync(compileOpts);
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error(`vx3 compile: ${msg}`);
+    process.exit(1);
+  }
 
   if (args.json) {
     console.log(JSON.stringify(result, null, 2));
-    if (result.errors.some((e) => e.severity === 'error')) {
+    if (result.errors.some((e: CompileError) => e.severity === 'error')) {
       process.exit(1);
     }
     return;
