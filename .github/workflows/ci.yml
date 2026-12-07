@@ -2,7 +2,7 @@ name: CI - SDK Tests
 
 on:
   push:
-    branches: [main, master, dev, features-preview]
+    branches: [master, dev]
   pull_request:
   workflow_dispatch:
 

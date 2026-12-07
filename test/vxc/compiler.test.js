@@ -138,4 +138,53 @@ describe('VXCompiler.compile()', () => {
     expect(result.errors.filter(e => e.severity === 'error')).toHaveLength(0);
     expect(result.sources.some(s => s.includes('Math'))).toBe(true);
   });
+
+  it('supports directory discovery, incremental cache, TS typegen, and EIP-170 size warning', () => {
+    fs.mkdirSync(path.join(tmp, 'contracts'), { recursive: true });
+    writeSol(tmp, 'contracts/A.sol', 'pragma solidity ^0.8.20;\ncontract A {}');
+    writeSol(tmp, 'contracts/B.sol', 'pragma solidity ^0.8.20;\ncontract B {}');
+    const outDir = path.join(tmp, 'build');
+    const bigHex = '60'.repeat(25000);
+    let compileCalls = 0;
+    const c = new VXCompiler(makeBackend({
+      compile: (inp) => {
+        compileCalls++;
+        const parsed = JSON.parse(inp);
+        const contracts = {};
+        for (const src of Object.keys(parsed.sources)) {
+          contracts[src] = {
+            Big: {
+              abi: [{ type: 'function', name: 'ping', stateMutability: 'view', inputs: [], outputs: [{ type: 'uint256' }] }],
+              evm: { bytecode: { object: 'deadbeef' }, deployedBytecode: { object: bigHex } },
+            },
+          };
+        }
+        return JSON.stringify({ contracts, errors: [] });
+      },
+    }));
+
+    const r1 = c.compile({
+      entries: ['contracts'],
+      basePath: tmp,
+      outDir,
+      cache: true,
+      emitTypes: true,
+      emitStandardJson: true,
+    });
+    expect(r1.cached).toBe(false);
+    expect(compileCalls).toBe(1);
+    expect(r1.errors.some(e => e.code === 'EIP170_SIZE_LIMIT')).toBe(true);
+    expect(fs.existsSync(path.join(outDir, 'standard-input.json'))).toBe(true);
+    expect(fs.existsSync(path.join(outDir, 'types', 'index.ts'))).toBe(true);
+
+    const r2 = c.compile({
+      entries: ['contracts'],
+      basePath: tmp,
+      outDir,
+      cache: true,
+      emitTypes: true,
+    });
+    expect(r2.cached).toBe(true);
+    expect(compileCalls).toBe(1);
+  });
 });

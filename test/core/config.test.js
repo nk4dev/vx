@@ -159,3 +159,36 @@ describe('writeVxConfig()', () => {
     expect(fs.existsSync(p)).toBe(false);
   });
 });
+
+describe('loadCompilerConfig()', () => {
+  let tmp;
+  beforeEach(() => {
+    tmp = makeTmp();
+    process.chdir(tmp);
+  });
+  afterEach(() => {
+    process.chdir(ORIGINAL_CWD);
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+
+  it('loads compiler section from vx.config.json alongside endpoints', () => {
+    fs.writeFileSync(
+      path.join(tmp, 'vx.config.json'),
+      JSON.stringify({
+        endpoints: [{ host: 'localhost', port: 8545, protocol: 'http', type: 'rpc' }],
+        compiler: { entry: 'contracts/Token.sol', cache: true, emitTypes: true },
+      })
+    );
+    const mod = freshModule();
+    expect(mod.getFirstRpcUrl()).toBe('http://localhost:8545');
+    expect(mod.loadCompilerConfig()).toEqual({
+      entry: 'contracts/Token.sol',
+      cache: true,
+      emitTypes: true,
+    });
+  });
+
+  it('returns null when optional:true and no config exists', () => {
+    expect(freshModule().loadCompilerConfig({ optional: true })).toBeNull();
+  });
+});
