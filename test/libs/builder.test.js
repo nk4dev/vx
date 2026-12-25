@@ -5,6 +5,7 @@ const os = require('os');
 const path = require('path');
 
 const { buildPackageJson, createPackageJson } = require('../../dist/libs/builder');
+const config = require('../../dist/config');
 
 describe('buildPackageJson()', () => {
   it('names the package after the target directory', () => {
@@ -22,6 +23,18 @@ describe('buildPackageJson()', () => {
     const pkg = buildPackageJson('/tmp/x');
     expect(pkg.devDependencies.typescript).toMatch(/^\^5\./);
   });
+
+  it('includes vx3 in dependencies defaulting to SDK_DEPENDENCY_RANGE', () => {
+    const pkg = buildPackageJson('/tmp/x');
+    expect(pkg.dependencies[config.SDK_PACKAGE_NAME]).toBe(
+      config.SDK_DEPENDENCY_RANGE
+    );
+  });
+
+  it('uses an explicit sdkVersion when provided', () => {
+    const pkg = buildPackageJson('/tmp/x', '^0.1.5');
+    expect(pkg.dependencies[config.SDK_PACKAGE_NAME]).toBe('^0.1.5');
+  });
 });
 
 describe('createPackageJson()', () => {
@@ -31,11 +44,23 @@ describe('createPackageJson()', () => {
   });
   afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
-  it('writes valid JSON that parses back', () => {
+  it('writes valid JSON that parses back with vx3 dependency', () => {
     createPackageJson(tmp);
     const raw = fs.readFileSync(path.join(tmp, 'package.json'), 'utf8');
     expect(() => JSON.parse(raw)).not.toThrow();
-    expect(JSON.parse(raw).name).toBe(path.basename(tmp));
+    const parsed = JSON.parse(raw);
+    expect(parsed.name).toBe(path.basename(tmp));
+    expect(parsed.dependencies[config.SDK_PACKAGE_NAME]).toBe(
+      config.SDK_DEPENDENCY_RANGE
+    );
+  });
+
+  it('writes an explicit sdkVersion to package.json when provided', () => {
+    createPackageJson(tmp, '^0.1.5');
+    const parsed = JSON.parse(
+      fs.readFileSync(path.join(tmp, 'package.json'), 'utf8')
+    );
+    expect(parsed.dependencies[config.SDK_PACKAGE_NAME]).toBe('^0.1.5');
   });
 
   it('does not overwrite an existing package.json', () => {

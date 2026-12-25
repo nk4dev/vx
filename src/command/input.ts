@@ -7,7 +7,11 @@ const questions: string[] = ['project name or path:'];
 
 const answers: string[] = [];
 
-function shellInputHandler(rl: readline.Interface, index: number) {
+function shellInputHandler(
+  rl: readline.Interface,
+  index: number,
+  sdkVersion?: string
+) {
   try {
     if (index >= questions.length) {
       rl.close();
@@ -22,10 +26,10 @@ function shellInputHandler(rl: readline.Interface, index: number) {
       answers.push(answer);
       if (index === questions.length - 1) {
         // Last answer received; run initializer with provided project name
-        init(answers[0]);
+        init(answers[0], sdkVersion);
         rl.close();
       } else {
-        shellInputHandler(rl, index + 1);
+        shellInputHandler(rl, index + 1, sdkVersion);
       }
     });
   } catch (error) {
@@ -34,9 +38,9 @@ function shellInputHandler(rl: readline.Interface, index: number) {
   }
 }
 
-export default function shellHandler() {
+export default function shellHandler(sdkVersion?: string) {
   // Created lazily: opening stdin at import time would hold the event loop
   // open (and swallow input) for every other vx3 command.
   const rl = readline.createInterface({ input, output });
-  shellInputHandler(rl, 0);
+  shellInputHandler(rl, 0, sdkVersion);
 }

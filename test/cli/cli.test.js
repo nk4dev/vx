@@ -141,3 +141,58 @@ describe('vx3 create --template', () => {
     expect(r.stdout + r.stderr).toMatch(/Invalid project name/);
   });
 });
+
+describe('vx3 init / create (default project)', () => {
+  let tmpDir;
+
+  beforeEach(() => {
+    tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'vx3-init-'));
+  });
+
+  afterEach(() => {
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+  });
+
+  function runInTmp(...args) {
+    return spawnSync(process.execPath, [CLI, ...args], {
+      cwd: tmpDir,
+      encoding: 'utf-8',
+    });
+  }
+
+  it('vx3 init includes vx3@latest in dependencies', () => {
+    const r = runInTmp('init', 'my-init-app');
+    expect(r.status).toBe(0);
+    const pkg = JSON.parse(
+      fs.readFileSync(path.join(tmpDir, 'my-init-app', 'package.json'), 'utf-8')
+    );
+    expect(pkg.name).toBe('my-init-app');
+    expect(pkg.dependencies.vx3).toBe('latest');
+  });
+
+  it('vx3 create <name> includes vx3@latest in dependencies', () => {
+    const r = runInTmp('create', 'my-create-app');
+    expect(r.status).toBe(0);
+    const pkg = JSON.parse(
+      fs.readFileSync(path.join(tmpDir, 'my-create-app', 'package.json'), 'utf-8')
+    );
+    expect(pkg.name).toBe('my-create-app');
+    expect(pkg.dependencies.vx3).toBe('latest');
+  });
+
+  it('supports --sdk-version on vx3 init and vx3 create', () => {
+    const rInit = runInTmp('init', 'pinned-init', '--sdk-version', '^0.1.5');
+    expect(rInit.status).toBe(0);
+    const initPkg = JSON.parse(
+      fs.readFileSync(path.join(tmpDir, 'pinned-init', 'package.json'), 'utf-8')
+    );
+    expect(initPkg.dependencies.vx3).toBe('^0.1.5');
+
+    const rCreate = runInTmp('create', 'pinned-create', '--sdk-version=^0.1.5');
+    expect(rCreate.status).toBe(0);
+    const createPkg = JSON.parse(
+      fs.readFileSync(path.join(tmpDir, 'pinned-create', 'package.json'), 'utf-8')
+    );
+    expect(createPkg.dependencies.vx3).toBe('^0.1.5');
+  });
+});
