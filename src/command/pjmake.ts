@@ -29,8 +29,6 @@ function copyRecursiveSync(src: string, dest: string) {
   }
 }
 
-const args = process.argv.slice(2);
-
 // set project name from cli tool or shell arguments
 export function init(projectName?: string) {
   try {
@@ -44,6 +42,19 @@ export function init(projectName?: string) {
       }
     }
     if (!projectName) projectName = 'my-vx-project';
+
+    // Reject path separators / traversal segments so `vx3 create` can only ever
+    // write inside the current working directory.
+    if (
+      path.isAbsolute(projectName) ||
+      projectName.split(/[\\/]/).some((seg) => seg === '..' || seg === '.') ||
+      projectName.includes('\0')
+    ) {
+      console.error(
+        `Invalid project name: "${projectName}". It must not be an absolute path or contain "..".`
+      );
+      process.exit(1);
+    }
 
     const createName = projectName;
     const projectdir = process.cwd();

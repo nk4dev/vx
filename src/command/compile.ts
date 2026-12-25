@@ -1,39 +1,5 @@
 import * as path from 'path';
-
-interface ParsedArgs {
-  entry?: string;
-  out: string;
-  optimize: boolean;
-  runs: number;
-  evm?: string;
-  base?: string;
-  metadata: boolean;
-  remappings: Record<string, string>;
-}
-
-function parseArgs(argv: string[]): ParsedArgs {
-  const args: ParsedArgs = {
-    out: 'artifacts/vxc',
-    optimize: false,
-    runs: 200,
-    metadata: false,
-    remappings: {},
-  };
-  for (let i = 0; i < argv.length; i++) {
-    const a = argv[i];
-    if (a === '--out' || a === '-o') args.out = argv[++i];
-    else if (a === '--optimize') args.optimize = true;
-    else if (a === '--runs') args.runs = Number(argv[++i]);
-    else if (a === '--evm') args.evm = argv[++i];
-    else if (a === '--base') args.base = argv[++i];
-    else if (a === '--metadata') args.metadata = true;
-    else if (a === '--remap') {
-      const [k, v] = argv[++i].split('=');
-      args.remappings[k] = v;
-    } else if (!args.entry) args.entry = a;
-  }
-  return args;
-}
+import { VXCompiler, parseArgs, type CliArgs } from '@vx3/solc-compiler';
 
 export async function handleCompileCommand(argv: string[]): Promise<void> {
   if (argv.length === 0 || argv.includes('--help') || argv.includes('-h')) {
@@ -48,26 +14,26 @@ Options:
       --runs <n>       Optimizer runs (default: 200)
       --evm <version>  Target EVM version
       --base <dir>     Base path for import resolution
+      --via-ir         Compile via Yul IR pipeline
       --metadata       Emit Solidity metadata
+  -I, --include <dir>  Add an import search path (repeatable)
       --remap k=v      Add an import remapping (repeatable)
 `);
     return;
   }
 
-  const args = parseArgs(argv);
-  if (!args.entry) {
-    console.error('vx3 compile: missing entry .sol file');
+  let args: CliArgs;
+  try {
+    args = parseArgs(argv);
+  } catch (err: unknown) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error(`vx3 compile: ${msg}`);
     process.exit(1);
   }
 
-  let VXCompiler: typeof import('../../packages/vxc/src/compiler').VXCompiler;
-  try {
-    // Prefer the built package; fall back to the workspace source.
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    ({ VXCompiler } = require('@vx3/vxc'));
-  } catch {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
-    ({ VXCompiler } = require('../../packages/vxc/src/compiler'));
+  if (!args.entry) {
+    console.error('vx3 compile: missing entry .sol file');
+    process.exit(1);
   }
 
   const compiler = new VXCompiler();
@@ -77,7 +43,9 @@ Options:
     outDir: args.out,
     optimizer: { enabled: args.optimize, runs: args.runs },
     evmVersion: args.evm,
+    viaIR: args.viaIR,
     remappings: args.remappings,
+    includePaths: args.includePaths,
     metadata: args.metadata,
   });
 

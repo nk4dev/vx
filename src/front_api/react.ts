@@ -1,5 +1,3 @@
-import { getRpcUrl } from '../core/contract';
-
 interface SendETHRequest {
   to: string;
   from: string;
@@ -18,13 +16,21 @@ export function sendETHRequestQuery({
   return { to, from, amountEth, rpcUrl, privateKey };
 }
 
-// React component & hooks
+// React UI Components
 export { Payment } from './payment';
+export { SendPayment } from './components/SendPayment';
+export { ConnectWallet } from './components/ConnectWallet';
+export { GasTracker } from './components/GasTracker';
+export { NFTMinter } from './components/NFTMinter';
+
+// React Hooks
 export { usePayment } from './hooks/use-payment';
 export { usePaymentStatus } from './hooks/use-payment-status';
 export { usePaymentDialog } from './hooks/use-payment-dialog';
+export { useWallet } from './hooks/use-wallet';
+export { useGasTracker } from './hooks/use-gas-tracker';
 
-// Payment types
+// Types
 export type {
   PaymentMode,
   PaymentStatus,
@@ -34,3 +40,11 @@ export type {
   PaymentState,
   PaymentDialogControl,
 } from '../types/payment';
+
+export type {
+  WalletState,
+  ConnectWalletProps,
+  GasFeeData,
+  GasTrackerProps,
+  NFTMinterProps,
+} from '../types/front_components';
