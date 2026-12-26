@@ -6,8 +6,33 @@ const path = require('path');
 
 const ORIGINAL_CWD = process.cwd();
 
+function normalizeModulePath(p) {
+  const normalized = path.resolve(p).replace(/\\/g, '/');
+  return process.platform === 'win32' ? normalized.toLowerCase() : normalized;
+}
+
+function clearModuleCache(moduleIds) {
+  if (typeof jest !== 'undefined' && typeof jest.resetModules === 'function') {
+    jest.resetModules();
+    return;
+  }
+  if (!require.cache) return;
+  const resolvedList = moduleIds.map((id) => require.resolve(id));
+  const targets = new Set(resolvedList.map(normalizeModulePath));
+  for (const key of Object.keys(require.cache)) {
+    if (targets.has(normalizeModulePath(key))) {
+      delete require.cache[key];
+    }
+  }
+  for (const resolved of resolvedList) {
+    delete require.cache[resolved];
+    delete require.cache[resolved.replace(/\\/g, '/')];
+    delete require.cache[resolved.replace(/\//g, '\\')];
+  }
+}
+
 function freshModule() {
-  jest.resetModules();
+  clearModuleCache(['../../dist/core/config']);
   return require('../../dist/core/config');
 }
 
@@ -78,6 +103,31 @@ describe('loadVxConfig()', () => {
     fs.writeFileSync(p, JSON.stringify([{ host: 'h', port: 1, protocol: 'http' }]));
     expect(freshModule().loadVxConfig({ path: p })).toHaveLength(1);
   });
+
+  it('loads vx.config.js exporting an array', () => {
+    fs.writeFileSync(
+      path.join(tmp, 'vx.config.js'),
+      `module.exports = [{ host: 'localhost', port: 8545, protocol: 'http', type: 'rpc' }];`
+    );
+    expect(freshModule().getFirstRpcUrl()).toBe('http://localhost:8545');
+  });
+
+  it('loads vx.config.js exporting a function or { endpoints }', () => {
+    fs.writeFileSync(
+      path.join(tmp, 'vx.config.js'),
+      `module.exports = () => ({ endpoints: [{ host: '127.0.0.1', port: 9545, protocol: 'http' }] });`
+    );
+    expect(freshModule().getFirstRpcUrl()).toBe('http://127.0.0.1:9545');
+  });
+
+  it('prefers vx.config.js over vx.config.json when both exist', () => {
+    write(tmp, [{ host: 'json.local', port: 8545, protocol: 'http' }]);
+    fs.writeFileSync(
+      path.join(tmp, 'vx.config.js'),
+      `module.exports = [{ host: 'js.local', port: 8545, protocol: 'http' }];`
+    );
+    expect(freshModule().getFirstRpcUrl()).toBe('http://js.local:8545');
+  });
 });
 
 describe('getFirstRpcUrl() / getRpcEndpoints() / toRpcUrl()', () => {
@@ -132,5 +182,38 @@ describe('writeVxConfig()', () => {
     const p = path.join(tmp, 'vx.config.json');
     expect(() => writeVxConfig([{ host: 'only-host' }], p)).toThrow();
     expect(fs.existsSync(p)).toBe(false);
+  });
+});
+
+describe('loadCompilerConfig()', () => {
+  let tmp;
+  beforeEach(() => {
+    tmp = makeTmp();
+    process.chdir(tmp);
+  });
+  afterEach(() => {
+    process.chdir(ORIGINAL_CWD);
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+
+  it('loads compiler section from vx.config.json alongside endpoints', () => {
+    fs.writeFileSync(
+      path.join(tmp, 'vx.config.json'),
+      JSON.stringify({
+        endpoints: [{ host: 'localhost', port: 8545, protocol: 'http', type: 'rpc' }],
+        compiler: { entry: 'contracts/Token.sol', cache: true, emitTypes: true },
+      })
+    );
+    const mod = freshModule();
+    expect(mod.getFirstRpcUrl()).toBe('http://localhost:8545');
+    expect(mod.loadCompilerConfig()).toEqual({
+      entry: 'contracts/Token.sol',
+      cache: true,
+      emitTypes: true,
+    });
+  });
+
+  it('returns null when optional:true and no config exists', () => {
+    expect(freshModule().loadCompilerConfig({ optional: true })).toBeNull();
   });
 });

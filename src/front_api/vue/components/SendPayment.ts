@@ -1,5 +1,7 @@
 import { defineComponent, h, ref, type CSSProperties, type PropType } from 'vue';
 import { ethToWeiHex } from '../../amount';
+import { DEFAULT_BROWSER_RPC_URL } from '../../gas';
+import { payViaRpc } from '../../rpc-payment';
 import type { PaymentMode, PaymentResult } from '../../../types/payment';
 import type { Eip1193Provider } from '../../../types/wallet';
 
@@ -95,6 +97,14 @@ export const SendPayment = defineComponent({
           const res: PaymentResult = { txHash };
           result.value = res;
           emit('success', res);
+        } else if (currentMode.value === 'rpc') {
+          const res = await payViaRpc(
+            toAddress.value,
+            amountVal.value,
+            props.rpcUrl || DEFAULT_BROWSER_RPC_URL
+          );
+          result.value = res;
+          emit('success', res);
         } else {
           const endpoint = props.apiEndpoint;
           const response = await fetch(endpoint, {
@@ -182,6 +192,7 @@ export const SendPayment = defineComponent({
                 },
               }, [
                 h('option', { value: 'wallet' }, 'Browser Wallet (MetaMask)'),
+                h('option', { value: 'rpc' }, 'Direct RPC Node'),
                 h('option', { value: 'api' }, 'Backend API'),
               ]),
             ]),

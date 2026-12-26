@@ -1,8 +1,12 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { SDK_PACKAGE_NAME, SDK_DEPENDENCY_RANGE } from '../config';
 
 /** The package.json written into a freshly scaffolded vx3 project. */
-export function buildPackageJson(projectDir: string): Record<string, unknown> {
+export function buildPackageJson(
+  projectDir: string,
+  sdkVersion?: string
+): Record<string, unknown> {
   return {
     name: path.basename(projectDir),
     version: '0.1.0',
@@ -13,14 +17,19 @@ export function buildPackageJson(projectDir: string): Record<string, unknown> {
     },
     author: 'Your Name',
     license: 'ISC',
-    dependencies: {},
+    dependencies: {
+      [SDK_PACKAGE_NAME]: sdkVersion || SDK_DEPENDENCY_RANGE,
+    },
     devDependencies: {
       typescript: '^5.8.3',
     },
   };
 }
 
-export function createPackageJson(projectDir: string): void {
+export function createPackageJson(
+  projectDir: string,
+  sdkVersion?: string
+): void {
   const packageJsonPath = path.join(projectDir, 'package.json');
 
   if (fs.existsSync(packageJsonPath)) {
@@ -30,7 +39,7 @@ export function createPackageJson(projectDir: string): void {
 
   fs.writeFileSync(
     packageJsonPath,
-    `${JSON.stringify(buildPackageJson(projectDir), null, 2)}\n`,
+    `${JSON.stringify(buildPackageJson(projectDir, sdkVersion), null, 2)}\n`,
     'utf8'
   );
   console.log(`Created package.json at ${packageJsonPath}`);

@@ -1,6 +1,9 @@
 'use strict';
 
-jest.mock('ethers', () => {
+const fs = require('node:fs');
+const path = require('node:path');
+
+function createMockEthers() {
   const mockMint = jest.fn();
   const mockSafeMint = jest.fn();
   const mockGetCode = jest.fn();
@@ -10,10 +13,7 @@ jest.mock('ethers', () => {
     'mint(address,uint256)': mockMint,
     'safeMint(address,string)': mockSafeMint,
   }));
-  MockContract.__mint = mockMint;
-  MockContract.__safeMint = mockSafeMint;
-  MockContract.__getCode = mockGetCode;
-  return {
+  const mockEthers = {
     JsonRpcProvider: jest.fn().mockImplementation(() => ({
       getCode: mockGetCode,
     })),
@@ -23,13 +23,34 @@ jest.mock('ethers', () => {
     Contract: MockContract,
     parseUnits: jest.fn((v) => BigInt(v) * 1000000000n),
   };
-});
+  return { mockEthers, mockMint, mockSafeMint, mockGetCode, MockContract };
+}
 
-const { mintNFT } = require('../dist/nft/index');
-const { Contract } = require('ethers');
-const mint = Contract.__mint;
-const safeMint = Contract.__safeMint;
-const getCode = Contract.__getCode;
+const { mockEthers, mockMint, mockSafeMint, mockGetCode, MockContract } =
+  createMockEthers();
+
+let mintNFT;
+
+beforeAll(() => {
+  if (typeof globalThis.Bun === 'undefined') {
+    jest.resetModules();
+    jest.doMock('ethers', () => mockEthers);
+    ({ mintNFT } = require('../dist/nft/index'));
+  } else {
+    const targetPath = require.resolve('../dist/nft/index');
+    const code = fs.readFileSync(targetPath, 'utf8');
+    const mod = { exports: {} };
+    const localRequire = (id) => (id === 'ethers' ? mockEthers : require(id));
+    new Function('exports', 'require', 'module', '__filename', '__dirname', code)(
+      mod.exports,
+      localRequire,
+      mod,
+      targetPath,
+      path.dirname(targetPath)
+    );
+    ({ mintNFT } = mod.exports);
+  }
+});
 
 const BASE = {
   rpcUrl: 'http://localhost:8545',
@@ -38,12 +59,12 @@ const BASE = {
 };
 
 beforeEach(() => {
-  getCode.mockReset().mockResolvedValue('0x6080');
-  mint.mockClear().mockResolvedValue({
+  mockGetCode.mockReset().mockResolvedValue('0x6080');
+  mockMint.mockClear().mockResolvedValue({
     hash: '0xminthash',
     wait: jest.fn().mockResolvedValue({ blockNumber: 5 }),
   });
-  safeMint.mockClear().mockResolvedValue({
+  mockSafeMint.mockClear().mockResolvedValue({
     hash: '0xsafehash',
     wait: jest.fn().mockResolvedValue({ blockNumber: 6 }),
   });
@@ -62,39 +83,39 @@ describe('mintNFT() — validation', () => {
 
 describe('mintNFT() — contract existence', () => {
   it('refuses to mint when the address has no contract code', async () => {
-    getCode.mockResolvedValue('0x');
+    mockGetCode.mockResolvedValue('0x');
     await expect(mintNFT({ ...BASE, tokenId: 1n })).rejects.toThrow(
       /No contract found at 0xc+/
     );
-    expect(mint).not.toHaveBeenCalled();
+    expect(mockMint).not.toHaveBeenCalled();
   });
 
   it('checks the code at the given contract address', async () => {
     await mintNFT({ ...BASE, tokenId: 1n });
-    expect(getCode).toHaveBeenCalledWith(BASE.contractAddress);
+    expect(mockGetCode).toHaveBeenCalledWith(BASE.contractAddress);
   });
 });
 
 describe('mintNFT() — function selection', () => {
   it('uses mint(to, tokenId) when only tokenId is given', async () => {
     const res = await mintNFT({ ...BASE, to: '0xTo', tokenId: 7n });
-    expect(mint).toHaveBeenCalledWith('0xTo', 7n, {});
+    expect(mockMint).toHaveBeenCalledWith('0xTo', 7n, {});
     expect(res.txHash).toBe('0xminthash');
   });
 
   it('uses safeMint(to, tokenURI) when only tokenURI is given', async () => {
     await mintNFT({ ...BASE, to: '0xTo', tokenURI: 'ipfs://x' });
-    expect(safeMint).toHaveBeenCalledWith('0xTo', 'ipfs://x', {});
+    expect(mockSafeMint).toHaveBeenCalledWith('0xTo', 'ipfs://x', {});
   });
 
   it('defaults the recipient to the signer address', async () => {
     await mintNFT({ ...BASE, tokenId: 1n });
-    expect(mint).toHaveBeenCalledWith('0xSignerAddress', 1n, {});
+    expect(mockMint).toHaveBeenCalledWith('0xSignerAddress', 1n, {});
   });
 
   it('honours an explicit functionName', async () => {
     await mintNFT({ ...BASE, to: '0xTo', functionName: 'mint' });
-    expect(mint).toHaveBeenCalledWith('0xTo', {});
+    expect(mockMint).toHaveBeenCalledWith('0xTo', {});
   });
 
   it('returns the receipt from tx.wait()', async () => {
@@ -111,6 +132,83 @@ describe('mintNFT() — function selection', () => {
   it('rejects when neither tokenId, tokenURI, nor functionName are given', async () => {
     await expect(mintNFT({ ...BASE, to: '0xTo' })).rejects.toThrow(
       /Provide --id .* or --uri/
+    );
+  });
+
+  it('supports tokenId: 0n (falsy but valid)', async () => {
+    await mintNFT({ ...BASE, to: '0xTo', tokenId: 0n });
+    expect(mockMint).toHaveBeenCalledWith('0xTo', 0n, {});
+  });
+
+  it('passes both tokenId and tokenURI when explicit functionName is given', async () => {
+    await mintNFT({
+      ...BASE,
+      to: '0xTo',
+      functionName: 'mint',
+      tokenId: 5n,
+      tokenURI: 'ipfs://meta',
+    });
+    expect(mockMint).toHaveBeenCalledWith('0xTo', 5n, 'ipfs://meta', {});
+  });
+});
+
+describe('mintNFT() — overrides, custom ABI & errors', () => {
+  it('forwards gasLimit, maxFeePerGas, and maxPriorityFeePerGas overrides', async () => {
+    await mintNFT({
+      ...BASE,
+      tokenId: 1n,
+      gasLimit: 250000,
+      maxFeePerGas: '20',
+      maxPriorityFeePerGas: '2',
+    });
+    expect(mockMint).toHaveBeenCalledWith('0xSignerAddress', 1n, {
+      gasLimit: 250000,
+      maxFeePerGas: 20_000_000_000n,
+      maxPriorityFeePerGas: 2_000_000_000n,
+    });
+  });
+
+  it('uses custom ABI when provided', async () => {
+    const customAbi = ['function customMint(address to) public'];
+    await mintNFT({
+      ...BASE,
+      abi: customAbi,
+      functionName: 'mint',
+    });
+    expect(MockContract).toHaveBeenCalledWith(
+      BASE.contractAddress,
+      customAbi,
+      expect.anything()
+    );
+  });
+
+  it.each([null, ''])(
+    'refuses to mint when getCode returns %p',
+    async (emptyCode) => {
+      mockGetCode.mockResolvedValueOnce(emptyCode);
+      await expect(mintNFT({ ...BASE, tokenId: 1n })).rejects.toThrow(
+        /No contract found/
+      );
+      expect(mockMint).not.toHaveBeenCalled();
+    }
+  );
+
+  it('propagates contract revert errors', async () => {
+    mockMint.mockRejectedValueOnce(
+      new Error('execution reverted: Max supply reached')
+    );
+    await expect(mintNFT({ ...BASE, tokenId: 1n })).rejects.toThrow(
+      /Max supply reached/
+    );
+  });
+
+  it('propagates tx.wait(1) errors', async () => {
+    mockMint.mockResolvedValueOnce({
+      hash: '0xminthash',
+      wait: jest.fn().mockRejectedValueOnce(new Error('receipt timeout')),
+    });
+    await expect(mintNFT({ ...BASE, tokenId: 1n })).rejects.toThrow(
+      /receipt timeout/
     );
   });
 });

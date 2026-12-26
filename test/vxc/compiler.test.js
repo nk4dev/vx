@@ -138,4 +138,74 @@ describe('VXCompiler.compile()', () => {
     expect(result.errors.filter(e => e.severity === 'error')).toHaveLength(0);
     expect(result.sources.some(s => s.includes('Math'))).toBe(true);
   });
+
+  it('supports directory discovery, incremental cache, TS typegen, and EIP-170 size warning', () => {
+    fs.mkdirSync(path.join(tmp, 'contracts'), { recursive: true });
+    writeSol(tmp, 'contracts/A.sol', 'pragma solidity ^0.8.20;\ncontract A {}');
+    writeSol(tmp, 'contracts/B.sol', 'pragma solidity ^0.8.20;\ncontract B {}');
+    const outDir = path.join(tmp, 'build');
+    const bigHex = '60'.repeat(25000);
+    let compileCalls = 0;
+    const c = new VXCompiler(makeBackend({
+      compile: (inp) => {
+        compileCalls++;
+        const parsed = JSON.parse(inp);
+        const contracts = {};
+        for (const src of Object.keys(parsed.sources)) {
+          contracts[src] = {
+            Big: {
+              abi: [{ type: 'function', name: 'ping', stateMutability: 'view', inputs: [], outputs: [{ type: 'uint256' }] }],
+              evm: { bytecode: { object: 'deadbeef' }, deployedBytecode: { object: bigHex } },
+            },
+          };
+        }
+        return JSON.stringify({ contracts, errors: [] });
+      },
+    }));
+
+    const r1 = c.compile({
+      entries: ['contracts'],
+      basePath: tmp,
+      outDir,
+      cache: true,
+      emitTypes: true,
+      emitStandardJson: true,
+    });
+    expect(r1.cached).toBe(false);
+    expect(compileCalls).toBe(1);
+    expect(r1.errors.some(e => e.code === 'EIP170_SIZE_LIMIT')).toBe(true);
+    expect(fs.existsSync(path.join(outDir, 'standard-input.json'))).toBe(true);
+    expect(fs.existsSync(path.join(outDir, 'types', 'index.ts'))).toBe(true);
+
+    const r2 = c.compile({
+      entries: ['contracts'],
+      basePath: tmp,
+      outDir,
+      cache: true,
+      emitTypes: true,
+    });
+    expect(r2.cached).toBe(true);
+    expect(compileCalls).toBe(1);
+  });
+});
+
+describe('@vx3/solc-compiler v0.2.0 API contract', () => {
+  it('exports formatSizeReport, watchCompile, parseArgs, printHelp, and VXCompiler.compileAsync', () => {
+    const solcPkg = require('@vx3/solc-compiler');
+    expect(typeof solcPkg.VXCompiler).toBe('function');
+    expect(typeof solcPkg.VXCompiler.prototype.compileAsync).toBe('function');
+    expect(typeof solcPkg.formatSizeReport).toBe('function');
+    expect(typeof solcPkg.watchCompile).toBe('function');
+    expect(typeof solcPkg.parseArgs).toBe('function');
+    expect(typeof solcPkg.printHelp).toBe('function');
+
+    const report = solcPkg.formatSizeReport([]);
+    expect(typeof report).toBe('string');
+
+    const parsed = solcPkg.parseArgs(['contracts', '--sizes', '--watch', '--cache']);
+    expect(parsed.entries).toEqual(['contracts']);
+    expect(parsed.sizes).toBe(true);
+    expect(parsed.watch).toBe(true);
+    expect(parsed.cache).toBe(true);
+  });
 });

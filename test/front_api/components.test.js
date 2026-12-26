@@ -14,6 +14,7 @@ describe('vx3/react exports', () => {
   test('exports hooks', () => {
     expect(typeof reactApi.useWallet).toBe('function');
     expect(typeof reactApi.useGasTracker).toBe('function');
+    expect(typeof reactApi.useNFTMinter).toBe('function');
     expect(typeof reactApi.usePayment).toBe('function');
     expect(typeof reactApi.usePaymentStatus).toBe('function');
     expect(typeof reactApi.usePaymentDialog).toBe('function');
@@ -42,5 +43,6 @@ describe('vx3 root exports', () => {
     expect(typeof rootApi.SendPayment).toBe('function');
     expect(typeof rootApi.useWallet).toBe('function');
     expect(typeof rootApi.useGasTracker).toBe('function');
+    expect(typeof rootApi.useNFTMinter).toBe('function');
   });
 });

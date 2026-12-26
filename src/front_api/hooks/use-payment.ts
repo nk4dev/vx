@@ -4,85 +4,18 @@ import type {
   PaymentResult,
   PaymentState,
 } from '../../types/payment';
-import { ethToWeiHex } from '../amount';
+import { payViaApi, payViaRpc, payViaWallet } from '../rpc-payment';
 
-/** Parse an API response body, tolerating empty / non-JSON bodies. */
-async function readJson(resp: Response): Promise<{
-  error?: string;
-  txHash?: string;
-  receipt?: Record<string, unknown>;
-}> {
-  const text = await resp.text();
-  try {
-    return text ? JSON.parse(text) : {};
-  } catch {
-    return {};
+function resolveDefaultMode(opts: PaymentOptions) {
+  if (opts.mode) return opts.mode;
+  if (opts.rpcUrl) return 'rpc';
+  if (
+    typeof window !== 'undefined' &&
+    (window as { ethereum?: unknown }).ethereum
+  ) {
+    return 'wallet';
   }
-}
-
-/**
- * Send a payment via the backend API (`/api/pay` by default).
- */
-async function payViaApi(opts: PaymentOptions): Promise<PaymentResult> {
-  const endpoint = opts.apiEndpoint ?? '/api/pay';
-  const resp = await fetch(endpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      to: opts.to,
-      amountEth: opts.amount,
-      rpcUrl: opts.rpcUrl,
-      currency: opts.currency ?? 'ETH',
-    }),
-  });
-  const data = await readJson(resp);
-  if (!resp.ok) {
-    throw new Error(
-      data.error ?? `Payment API request failed (${resp.status})`
-    );
-  }
-  if (!data.txHash) throw new Error('Payment API returned no txHash');
-  return { txHash: data.txHash, receipt: data.receipt };
-}
-
-/**
- * Send a payment directly through the browser wallet (MetaMask etc.)
- * using the EIP-1193 provider exposed at `window.ethereum`.
- */
-async function payViaWallet(opts: PaymentOptions): Promise<PaymentResult> {
-  const ethereum = (globalThis as Record<string, unknown>).ethereum as
-    | {
-        request: (args: {
-          method: string;
-          params?: unknown[];
-        }) => Promise<unknown>;
-      }
-    | undefined;
-
-  if (!ethereum) {
-    throw new Error(
-      'No wallet provider found. Please install MetaMask or a compatible wallet.'
-    );
-  }
-
-  // Request account access
-  const accounts = (await ethereum.request({
-    method: 'eth_requestAccounts',
-  })) as string[];
-  if (!accounts || accounts.length === 0) {
-    throw new Error('No accounts available. Please unlock your wallet.');
-  }
-
-  const from = accounts[0];
-
-  const valueHex = ethToWeiHex(opts.amount);
-
-  const txHash = (await ethereum.request({
-    method: 'eth_sendTransaction',
-    params: [{ from, to: opts.to, value: valueHex }],
-  })) as string;
-
-  return { txHash };
+  return 'rpc';
 }
 
 /**
@@ -90,8 +23,8 @@ async function payViaWallet(opts: PaymentOptions): Promise<PaymentResult> {
  *
  * @example
  * ```tsx
- * const pay = usePayment();
- * await pay({ to: '0x...', amount: '0.01', mode: 'wallet' });
+ * const { pay, state } = usePayment();
+ * await pay({ to: '0x...', amount: '0.01', mode: 'rpc', rpcUrl: 'http://localhost:8545' });
  * ```
  */
 export function usePayment() {
@@ -101,9 +34,21 @@ export function usePayment() {
     async (opts: PaymentOptions): Promise<PaymentResult> => {
       setState({ status: 'pending' });
       try {
-        const mode = opts.mode ?? 'api';
-        const result =
-          mode === 'wallet' ? await payViaWallet(opts) : await payViaApi(opts);
+        const mode = resolveDefaultMode(opts);
+        let result: PaymentResult;
+        if (mode === 'wallet') {
+          result = await payViaWallet(opts.to, opts.amount);
+        } else if (mode === 'rpc') {
+          result = await payViaRpc(opts.to, opts.amount, opts.rpcUrl);
+        } else {
+          result = await payViaApi(
+            opts.to,
+            opts.amount,
+            opts.currency ?? 'ETH',
+            opts.apiEndpoint ?? '/api/pay',
+            opts.rpcUrl
+          );
+        }
         setState({
           status: 'success',
           txHash: result.txHash,

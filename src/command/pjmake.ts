@@ -30,15 +30,14 @@ function copyRecursiveSync(src: string, dest: string) {
 }
 
 // set project name from cli tool or shell arguments
-export function init(projectName?: string) {
+export function init(projectName?: string, sdkVersion?: string) {
   try {
     // Determine project name from argument, interactive call, or CLI
     if (!projectName) {
       const argv = process.argv.slice(2);
-      if (argv[0] === 'init') {
-        projectName = argv[1];
-      } else {
-        projectName = argv[0];
+      const candidate = argv[0] === 'init' ? argv[1] : argv[0];
+      if (candidate && !candidate.startsWith('-')) {
+        projectName = candidate;
       }
     }
     if (!projectName) projectName = 'my-vx-project';
@@ -77,12 +76,12 @@ export function init(projectName?: string) {
       if (templateDir) {
         // create a package.json file for vx project
         // pass the full project directory path so createPackageJson writes to the right place
-        createPackageJson(projectDirPath);
+        createPackageJson(projectDirPath, sdkVersion);
         // copy the entire template directory recursively into the new project
         copyRecursiveSync(templateDir, projectDirPath);
       } else {
         // template directory missing; still create package.json
-        createPackageJson(projectDirPath);
+        createPackageJson(projectDirPath, sdkVersion);
         console.warn(
           'Warning: template directory not found; created minimal project with package.json only.'
         );
