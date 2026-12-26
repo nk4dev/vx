@@ -5,6 +5,7 @@ on:
     branches: [master, dev]
   pull_request:
   workflow_dispatch:
+  workflow_call:
 
 jobs:
   test:
@@ -32,11 +33,14 @@ jobs:
       - name: Build SDK
         run: bun run build
 
-      - name: Lint
+      - name: Lint SDK
         run: bun run lint
 
-      - name: Run SDK tests (with coverage thresholds)
+      - name: Run SDK tests (Jest with coverage thresholds)
         run: bun run test:ci
+
+      - name: Run SDK tests (Bun runtime compatibility)
+        run: bun test
 
       - name: Upload test results (optional)
         if: always()
