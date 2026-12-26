@@ -6,8 +6,33 @@ const path = require('path');
 
 const ORIGINAL_CWD = process.cwd();
 
+function normalizeModulePath(p) {
+  const normalized = path.resolve(p).replace(/\\/g, '/');
+  return process.platform === 'win32' ? normalized.toLowerCase() : normalized;
+}
+
+function clearModuleCache(moduleIds) {
+  if (typeof jest !== 'undefined' && typeof jest.resetModules === 'function') {
+    jest.resetModules();
+    return;
+  }
+  if (!require.cache) return;
+  const resolvedList = moduleIds.map((id) => require.resolve(id));
+  const targets = new Set(resolvedList.map(normalizeModulePath));
+  for (const key of Object.keys(require.cache)) {
+    if (targets.has(normalizeModulePath(key))) {
+      delete require.cache[key];
+    }
+  }
+  for (const resolved of resolvedList) {
+    delete require.cache[resolved];
+    delete require.cache[resolved.replace(/\\/g, '/')];
+    delete require.cache[resolved.replace(/\//g, '\\')];
+  }
+}
+
 function freshModule() {
-  jest.resetModules();
+  clearModuleCache(['../../dist/core/config']);
   return require('../../dist/core/config');
 }
 

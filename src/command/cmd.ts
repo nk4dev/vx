@@ -52,7 +52,7 @@ Scaffold a new project (interactive when name is omitted)
 
 Options:
   -t, --template <template>  framework template to scaffold (react | vue)
-      --sdk-version <version> vx3 version to depend on (with --template)
+      --sdk-version <version> vx3 version to depend on
       --debug                link the local vx3 package (with --template)
   -h, --help                 Display help for command`);
 }
@@ -140,8 +140,32 @@ function handleCreateCommand(args: string[]): void {
     return;
   }
 
-  if (name) init(name);
-  else shellHandler();
+  if (name) init(name, sdkVersion);
+  else shellHandler(sdkVersion);
+}
+
+function handleInitCommand(args: string[]): void {
+  let name: string | undefined;
+  let sdkVersion: string | undefined;
+
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === '--sdk-version') {
+      const next = args[++i];
+      if (!next) {
+        console.error('Missing value for --sdk-version');
+        process.exitCode = 1;
+        return;
+      }
+      sdkVersion = next;
+    } else if (arg.startsWith('--sdk-version=')) {
+      sdkVersion = arg.slice('--sdk-version='.length);
+    } else if (!arg.startsWith('-') && !name) {
+      name = arg;
+    }
+  }
+
+  init(name, sdkVersion);
 }
 
 async function handleSetupCommand(args: string[]): Promise<void> {
@@ -223,7 +247,7 @@ export default async function main(argv?: string[]): Promise<void> {
   try {
     switch (cmd) {
       case 'init':
-        init(rest[0]);
+        handleInitCommand(rest);
         return;
       case 'create':
         handleCreateCommand(rest);

@@ -5,39 +5,7 @@
   "main": "dist/index.js",
   "module": "dist/esm/index.mjs",
   "types": "dist/index.d.ts",
-  "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "browser": {
-        "import": "./dist/esm/index.browser.mjs",
-        "default": "./dist/esm/index.browser.mjs"
-      },
-      "import": "./dist/esm/index.mjs",
-      "require": "./dist/index.js",
-      "default": "./dist/index.js"
-    },
-    "./react": {
-      "types": "./dist/front_api/react.d.ts",
-      "import": "./dist/esm/front_api/react.mjs",
-      "require": "./dist/front_api/react.js",
-      "default": "./dist/front_api/react.js"
-    },
-    "./vue": {
-      "types": "./dist/front_api/vue.d.ts",
-      "import": "./dist/esm/front_api/vue.mjs",
-      "require": "./dist/front_api/vue.js",
-      "default": "./dist/front_api/vue.js"
-    },
-    "./core/config": {
-      "types": "./dist/core/config.d.ts",
-      "import": "./dist/esm/core/config.mjs",
-      "require": "./dist/core/config.js",
-      "default": "./dist/core/config.js"
-    },
-    "./dist/*": "./dist/*",
-    "./package.json": "./package.json"
-  },
-  "author": "Nknight AMAMIYA@nk4dev <nknighta@varius.technology>",
+  "author": "Nknight AMAMIYA@nk4dev <nknighta@nknighta.me>",
   "files": [
     "dist",
     "packages/template",
@@ -122,5 +90,37 @@
   },
   "publishConfig": {
     "access": "public"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "browser": {
+        "import": "./dist/esm/index.browser.mjs",
+        "default": "./dist/esm/index.browser.mjs"
+      },
+      "import": "./dist/esm/index.mjs",
+      "require": "./dist/index.js",
+      "default": "./dist/index.js"
+    },
+    "./react": {
+      "types": "./dist/front_api/react.d.ts",
+      "import": "./dist/esm/front_api/react.mjs",
+      "require": "./dist/front_api/react.js",
+      "default": "./dist/front_api/react.js"
+    },
+    "./vue": {
+      "types": "./dist/front_api/vue.d.ts",
+      "import": "./dist/esm/front_api/vue.mjs",
+      "require": "./dist/front_api/vue.js",
+      "default": "./dist/front_api/vue.js"
+    },
+    "./core/config": {
+      "types": "./dist/core/config.d.ts",
+      "import": "./dist/esm/core/config.mjs",
+      "require": "./dist/core/config.js",
+      "default": "./dist/core/config.js"
+    },
+    "./dist/*": "./dist/*",
+    "./package.json": "./package.json"
   }
 }
