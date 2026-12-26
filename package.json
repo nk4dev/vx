@@ -1,6 +1,6 @@
 {
   "name": "vx3",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "description": "A CLI tool for vx3 smart contracts platform",
   "main": "dist/index.js",
   "module": "dist/esm/index.mjs",
@@ -9,7 +9,7 @@
   "files": [
     "dist",
     "packages/template",
-    "packages/hardhat",
+    "packages/contracts",
     "packages/react-template",
     "packages/vue-template"
   ],
@@ -42,12 +42,7 @@
     "test": "jest",
     "test:watch": "jest --watch",
     "test:coverage": "jest --coverage",
-    "test:ci": "jest --ci --coverage --watchAll=false",
-    "hh": "hardhat --config packages/hardhat/hardhat.config.ts",
-    "hh:compile": "hardhat --config packages/hardhat/hardhat.config.ts compile",
-    "hh:test": "hardhat --config packages/hardhat/hardhat.config.ts test",
-    "hh:node": "hardhat --config packages/hardhat/hardhat.config.ts node",
-    "hh:deploy": "hardhat --config packages/hardhat/hardhat.config.ts run packages/hardhat/scripts/deploy.ts --network localhost"
+    "test:ci": "jest --ci --coverage --watchAll=false"
   },
   "dependencies": {
     "@vx3/solc-compiler": "github:nk4dev/vx-solc",
@@ -71,14 +66,12 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.28.0",
-    "@nomicfoundation/hardhat-toolbox": "^3.0.0",
     "@types/node": "^22.16.5",
     "@types/react": "^19.2.2",
     "@types/react-dom": "^19.2.2",
     "eslint": "^9.28.0",
     "eslint-config-prettier": "^10.1.8",
     "globals": "^17.4.0",
-    "hardhat": "^2.22.0",
     "jest": "^30.0.5",
     "prettier": "^3.5.3",
     "react": "^19.2.0",

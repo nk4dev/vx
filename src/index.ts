@@ -3,6 +3,7 @@ import * as data from './core/data';
 import { getRpcUrl } from './core/contract';
 import * as payment from './payment/index';
 import * as nft from './nft/index';
+import * as deploy from './deploy/index';
 
 // owner by @nk4dev
 // this file is vx sdk entry point.
@@ -25,12 +26,32 @@ const vx = {
   // NFT API
   nft,
   mintNFT: nft.mintNFT,
+  // Deploy API
+  deploy,
+  deployContract: deploy.deployContract,
+  loadArtifact: deploy.loadArtifact,
+  saveDeployment: deploy.saveDeployment,
+  loadDeployment: deploy.loadDeployment,
   // legacy
   instance,
 };
 
 export default vx;
 export { payment };
+export { deploy };
+export {
+  deployContract,
+  loadArtifact,
+  saveDeployment,
+  loadDeployment,
+} from './deploy/index';
+export type {
+  ContractArtifactInput,
+  LoadedArtifact,
+  DeployContractOptions,
+  DeployContractResult,
+  DeploymentRecord,
+} from './types/deploy';
 export { mintNFT } from './nft/index';
 export type { MintNFTOptions, MintNFTResult } from './types/nft';
 

@@ -17,6 +17,7 @@ const config = {
     'dist/core/**/*.js',
     'dist/payment/**/*.js',
     'dist/nft/**/*.js',
+    'dist/deploy/**/*.js',
     'dist/libs/builder.js',
     'dist/server/sse.js',
   ],

@@ -16,6 +16,7 @@ import {
   generateTemplate,
 } from './generate';
 import { handleCompileCommand } from './compile';
+import { handleDeployCommand } from './deploy';
 import { handleDashCommand } from './dash';
 import { handleNftCommand } from './nft';
 
@@ -32,12 +33,13 @@ Commands:
   create [name]   Scaffold a new project (interactive when name is omitted)
   api             Start the local helper API server (proxies block/gas/pay to your RPC)
   rpc [args...]   Manage RPC endpoints in vx.config.json / vx.config.js (subcommands: init, list)
-  setup <target>  Add Hardhat or a React frontend to the current project
+  setup <target>  Add contracts (VXC + vx3 deploy) or a React frontend to the current project
   pay [args...]   Send a transaction: vx3 pay <to> <amount> [--rpc <url>]
   gas [args...]   Estimate current gas fees for the configured RPC
   ipfs [args...]  Pin / fetch content via IPFS
   generate        Generate a framework template (react, vue)
   compile         Compile Solidity with the VXC custom compiler
+  deploy          Deploy compiled contracts or run a deploy script
   nft             NFT operations: vx3 nft mint <contract> [...]
   dash            Open the real-time developer dashboard
   sol [sub]       Solidity helper samples
@@ -172,13 +174,13 @@ async function handleSetupCommand(args: string[]): Promise<void> {
   if (args.length === 0 || args.includes('--help') || args.includes('-h')) {
     console.log(`Usage: vx3 setup <target> [--sdk-version <version>]
 
-Add Hardhat or a React frontend to the current project
+Add smart contracts (VXC + vx3 deploy) or a React frontend to the current project
 
 Arguments:
-  target                   hardhat | react
+  target                   contracts | react
 
 Options:
-  --sdk-version <version>  vx3 version for the react target (default: latest published)`);
+  --sdk-version <version>  vx3 version to depend on (default: latest published)`);
     return;
   }
 
@@ -196,8 +198,8 @@ Options:
     }
   }
 
-  if (target !== 'hardhat' && target !== 'react') {
-    console.error('Unknown setup target. Available: hardhat, react');
+  if (target !== 'contracts' && target !== 'react') {
+    console.error('Unknown setup target. Available: contracts, react');
     process.exitCode = 1;
     return;
   }
@@ -276,6 +278,9 @@ export default async function main(argv?: string[]): Promise<void> {
         return;
       case 'compile':
         await handleCompileCommand(rest);
+        return;
+      case 'deploy':
+        await handleDeployCommand(rest);
         return;
       case 'nft':
         await handleNftCommand(rest);

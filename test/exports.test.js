@@ -6,7 +6,18 @@
 const sdk = require('../dist/index');
 
 describe('package entry exports', () => {
-  it.each(['useWallet', 'usePayment', 'usePaymentStatus', 'usePaymentDialog', 'Payment', 'mintNFT'])(
+  it.each([
+    'useWallet',
+    'usePayment',
+    'usePaymentStatus',
+    'usePaymentDialog',
+    'Payment',
+    'mintNFT',
+    'deployContract',
+    'loadArtifact',
+    'saveDeployment',
+    'loadDeployment',
+  ])(
     'exposes %s as a named export',
     (name) => {
       expect(typeof sdk[name]).toBe('function');

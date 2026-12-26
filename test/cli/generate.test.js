@@ -163,20 +163,27 @@ describe('vx3 generate', () => {
   });
 });
 
-describe('vx3 setup hardhat', () => {
-  it('pins a ts-node compatible TypeScript and writes a CommonJS tsconfig', () => {
-    const r = run(tmp, 'setup', 'hardhat');
+describe('vx3 setup contracts', () => {
+  it('scaffolds VXC + vx3 deploy template with CommonJS tsconfig and no Hardhat deps', () => {
+    const r = run(tmp, 'setup', 'contracts');
     expect(r.status).toBe(0);
 
     const pkg = readPkg(tmp);
-    expect(pkg.devDependencies.hardhat).toBeDefined();
+    expect(pkg.devDependencies.hardhat).toBeUndefined();
     expect(pkg.devDependencies.typescript).toMatch(/^\^5\./);
-    expect(pkg.devDependencies['ts-node']).toBeDefined();
-    expect(pkg.scripts['hh:compile']).toBe('hardhat compile');
+    expect(pkg.dependencies.vx3).toBe('latest');
+    expect(pkg.dependencies.ethers).toBeDefined();
+    expect(pkg.scripts.compile).toBe('vx3 compile');
+    expect(pkg.scripts.deploy).toBe('vx3 deploy FileTimestamp --compile --save');
 
     const tsconfig = JSON.parse(fs.readFileSync(path.join(tmp, 'tsconfig.json'), 'utf8'));
     expect(tsconfig.compilerOptions.module).toBe('commonjs');
-    expect(fs.existsSync(path.join(tmp, 'hardhat.config.ts'))).toBe(true);
+    expect(fs.existsSync(path.join(tmp, 'contracts/FileTimestamp.sol'))).toBe(true);
+    expect(fs.existsSync(path.join(tmp, 'scripts/deploy.ts'))).toBe(true);
+    expect(fs.existsSync(path.join(tmp, 'vx.config.js'))).toBe(true);
+    expect(
+      fs.readFileSync(path.join(tmp, 'contracts/FileTimestamp.sol'), 'utf8')
+    ).not.toMatch(/hardhat\/console\.sol/);
   });
 
   it('keeps an existing tsconfig.json and TypeScript version', () => {
@@ -185,10 +192,16 @@ describe('vx3 setup hardhat', () => {
       path.join(tmp, 'package.json'),
       JSON.stringify({ name: 'x', devDependencies: { typescript: '~5.4.0' } })
     );
-    const r = run(tmp, 'setup', 'hardhat');
+    const r = run(tmp, 'setup', 'contracts');
     expect(r.status).toBe(0);
     expect(fs.readFileSync(path.join(tmp, 'tsconfig.json'), 'utf8')).toBe('{"keep":true}');
     expect(readPkg(tmp).devDependencies.typescript).toBe('~5.4.0');
+  });
+
+  it('rejects the removed hardhat target', () => {
+    const r = run(tmp, 'setup', 'hardhat');
+    expect(r.status).not.toBe(0);
+    expect(r.stderr).toMatch(/Available: contracts, react/);
   });
 });
 

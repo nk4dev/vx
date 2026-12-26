@@ -47,7 +47,7 @@ function upsertJSON(
   fs.writeFileSync(filePath, JSON.stringify(next, null, 2));
 }
 
-const HARDHAT_TSCONFIG = {
+const CONTRACTS_TSCONFIG = {
   compilerOptions: {
     target: 'es2020',
     module: 'commonjs',
@@ -59,79 +59,80 @@ const HARDHAT_TSCONFIG = {
   },
 };
 
-async function setupHardhat() {
+async function setupContracts(sdkVersion?: string) {
   const cwd = process.cwd();
   const pkgPath = path.join(cwd, 'package.json');
 
-  // 1) add scripts + devDependencies
+  // 1) add scripts + dependencies
   upsertJSON(pkgPath, (pkg) => {
     pkg.scripts = pkg.scripts || {};
-    pkg.scripts.hh = pkg.scripts.hh || 'hardhat';
-    pkg.scripts['hh:compile'] = pkg.scripts['hh:compile'] || 'hardhat compile';
-    pkg.scripts['hh:test'] = pkg.scripts['hh:test'] || 'hardhat test';
-    pkg.scripts['hh:node'] = pkg.scripts['hh:node'] || 'hardhat node';
-    pkg.scripts['hh:deploy'] =
-      pkg.scripts['hh:deploy'] ||
-      'hardhat run scripts/deploy.ts --network localhost';
+    pkg.scripts.compile = pkg.scripts.compile || 'vx3 compile';
+    pkg.scripts.deploy =
+      pkg.scripts.deploy || 'vx3 deploy FileTimestamp --compile --save';
+    pkg.scripts['deploy:script'] =
+      pkg.scripts['deploy:script'] || 'vx3 deploy --script scripts/deploy.ts';
+
+    pkg.dependencies = pkg.dependencies || {};
+    pkg.dependencies.ethers = pkg.dependencies.ethers || '^6.15.0';
+    pkg.dependencies[SDK_PACKAGE_NAME] =
+      sdkVersion || pkg.dependencies[SDK_PACKAGE_NAME] || SDK_DEPENDENCY_RANGE;
 
     pkg.devDependencies = pkg.devDependencies || {};
-    pkg.devDependencies.hardhat = pkg.devDependencies.hardhat || '^2.22.0';
-    pkg.devDependencies['@nomicfoundation/hardhat-toolbox'] =
-      pkg.devDependencies['@nomicfoundation/hardhat-toolbox'] || '^3.0.0';
-    // hardhat.config.ts / scripts are TypeScript and run through ts-node.
-    // Pin TypeScript 5: left unpinned, npm resolves the toolbox's peer range
-    // to a newer major that ts-node cannot load.
     pkg.devDependencies.typescript =
       pkg.devDependencies.typescript || '^5.8.3';
-    pkg.devDependencies['ts-node'] =
-      pkg.devDependencies['ts-node'] || '^10.9.2';
     pkg.devDependencies['@types/node'] =
       pkg.devDependencies['@types/node'] || '^22.16.5';
     return pkg;
   });
 
-  // Hardhat's ts-node needs a CommonJS tsconfig; never overwrite an existing one.
+  // Never overwrite an existing tsconfig.json.
   const tsconfigPath = path.join(cwd, 'tsconfig.json');
   if (!fs.existsSync(tsconfigPath)) {
     fs.writeFileSync(
       tsconfigPath,
-      `${JSON.stringify(HARDHAT_TSCONFIG, null, 2)}\n`
+      `${JSON.stringify(CONTRACTS_TSCONFIG, null, 2)}\n`
     );
   }
 
   // 2) copy template files
   const candidates = [
-    path.resolve(__dirname, '../../packages/hardhat'),
-    path.resolve(__dirname, '../../../packages/hardhat'),
-    path.resolve(cwd, 'packages/hardhat'),
+    path.resolve(__dirname, '../../packages/contracts'),
+    path.resolve(__dirname, '../../../packages/contracts'),
+    path.resolve(cwd, 'packages/contracts'),
   ];
   const templateRoot = candidates.find((p) => fs.existsSync(p));
   if (!templateRoot) {
-    console.warn('Hardhat template not found. Skipping file copy.');
+    console.warn('Contracts template not found. Skipping file copy.');
   } else {
-    const files = [
-      ['hardhat.config.ts', 'hardhat.config.ts'],
-      ['contract', 'contract'],
-      ['scripts', 'scripts'],
-    ];
-    for (const [srcRel, destRel] of files) {
-      const src = path.join(templateRoot, srcRel);
-      const dest = path.join(cwd, destRel);
+    const entries = ['contracts', 'scripts'];
+    for (const rel of entries) {
+      const src = path.join(templateRoot, rel);
+      const dest = path.join(cwd, rel);
       if (fs.existsSync(src)) copyRecursiveSync(src, dest);
+    }
+    const hasConfig =
+      fs.existsSync(path.join(cwd, 'vx.config.js')) ||
+      fs.existsSync(path.join(cwd, 'vx.config.json'));
+    if (!hasConfig) {
+      const cfgSrc = path.join(templateRoot, 'vx.config.js');
+      if (fs.existsSync(cfgSrc)) {
+        copyRecursiveSync(cfgSrc, path.join(cwd, 'vx.config.js'));
+      }
     }
   }
 
-  console.log('Hardhat setup complete. Next steps:');
-  console.log('  1) Install dev deps: npm install');
+  console.log('Contracts setup complete (VXC + vx3 deploy). Next steps:');
+  console.log('  1) Install dependencies : bun install (or npm install)');
+  console.log('  2) Compile contracts    : vx3 compile');
   console.log(
-    '  2) Try: npm run hh:node | npm run hh:compile | npm run hh:deploy'
+    '  3) Deploy to an RPC     : PRIVATE_KEY=0x... vx3 deploy FileTimestamp --save'
   );
 }
 
 export async function setup(target: string, sdkVersion?: string) {
   switch (target) {
-    case 'hardhat':
-      await setupHardhat();
+    case 'contracts':
+      await setupContracts(sdkVersion);
       break;
     case 'react':
       await setupReact(sdkVersion);

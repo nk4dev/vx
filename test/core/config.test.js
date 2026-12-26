@@ -217,3 +217,58 @@ describe('loadCompilerConfig()', () => {
     expect(freshModule().loadCompilerConfig({ optional: true })).toBeNull();
   });
 });
+
+describe('loadNetworksConfig() / getNetworkRpcUrl() / loadDeployConfig()', () => {
+  let tmp;
+  beforeEach(() => {
+    tmp = makeTmp();
+    process.chdir(tmp);
+  });
+  afterEach(() => {
+    process.chdir(ORIGINAL_CWD);
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+
+  it('loads networks and deploy sections and resolves named network URL', () => {
+    fs.writeFileSync(
+      path.join(tmp, 'vx.config.json'),
+      JSON.stringify({
+        endpoints: [{ host: 'localhost', port: 8545, protocol: 'http', type: 'rpc' }],
+        networks: {
+          localhost: { url: 'http://127.0.0.1:8545', chainId: 31337 },
+          sepolia: { url: 'https://sepolia.example.com', chainId: 11155111 },
+        },
+        deploy: { outDir: 'deployments', confirmations: 2 },
+      })
+    );
+    const mod = freshModule();
+    expect(mod.loadNetworksConfig()).toEqual({
+      localhost: { url: 'http://127.0.0.1:8545', chainId: 31337 },
+      sepolia: { url: 'https://sepolia.example.com', chainId: 11155111 },
+    });
+    expect(mod.getNetworkRpcUrl('sepolia')).toBe('https://sepolia.example.com');
+    expect(mod.loadDeployConfig()).toEqual({
+      outDir: 'deployments',
+      confirmations: 2,
+    });
+  });
+
+  it('throws VxConfigError for unknown or malformed network entries', () => {
+    fs.writeFileSync(
+      path.join(tmp, 'vx.config.json'),
+      JSON.stringify({
+        endpoints: [{ host: 'localhost', port: 8545, protocol: 'http', type: 'rpc' }],
+        networks: { broken: {} },
+      })
+    );
+    const mod = freshModule();
+    expect(() => mod.getNetworkRpcUrl('missing')).toThrow(/not defined/i);
+    expect(() => mod.getNetworkRpcUrl('broken')).toThrow(/valid "url"/i);
+  });
+
+  it('returns null when optional:true and no config exists', () => {
+    const mod = freshModule();
+    expect(mod.loadNetworksConfig({ optional: true })).toBeNull();
+    expect(mod.loadDeployConfig({ optional: true })).toBeNull();
+  });
+});

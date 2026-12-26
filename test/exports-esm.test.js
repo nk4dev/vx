@@ -58,6 +58,11 @@ describe('ESM & TypeScript declaration outputs', () => {
         getBalance,
         getGasFees,
         payment,
+        deploy,
+        deployContract,
+        loadArtifact,
+        saveDeployment,
+        loadDeployment,
         nft,
         mintNFT,
         Payment,
@@ -119,6 +124,11 @@ describe('ESM & TypeScript declaration outputs', () => {
       assert(typeof getBalance === 'function', 'getBalance');
       assert(typeof getGasFees === 'function', 'getGasFees');
       assert(typeof payment.sendPayment === 'function', 'payment.sendPayment');
+      assert(typeof deploy.deployContract === 'function', 'deploy.deployContract');
+      assert(typeof deployContract === 'function', 'deployContract');
+      assert(typeof loadArtifact === 'function', 'loadArtifact');
+      assert(typeof saveDeployment === 'function', 'saveDeployment');
+      assert(typeof loadDeployment === 'function', 'loadDeployment');
       assert(typeof nft.mintNFT === 'function', 'nft.mintNFT');
       assert(typeof mintNFT === 'function', 'mintNFT');
       for (const [name, fn] of Object.entries({

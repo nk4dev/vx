@@ -56,6 +56,19 @@ export interface CompilerConfig {
   sizeWarning?: boolean;
 }
 
+export interface NetworkConfig {
+  url: string;
+  chainId?: number;
+}
+
+export type NetworksConfig = Record<string, NetworkConfig>;
+
+export interface DeployConfig {
+  outDir?: string;
+  confirmations?: number;
+  save?: boolean;
+}
+
 /** Thrown for any missing / malformed / invalid vx.config.json. */
 export class VxConfigError extends Error {
   constructor(message: string) {
@@ -175,11 +188,9 @@ export function loadVxConfig(options: LoadOptions = {}): RpcConfigArray {
   return arr;
 }
 
-/**
- * Load the optional `compiler` (or `compile`) section from `vx.config.js` / `vx.config.json`.
- * Returns `null` when no config file or no compiler section is present.
- */
-export function loadCompilerConfig(options: LoadOptions = {}): CompilerConfig | null {
+function loadRawConfigObject(
+  options: LoadOptions = {}
+): Record<string, unknown> | null {
   let source: string | undefined;
   for (const candidate of candidatePaths(options.path)) {
     if (fs.existsSync(candidate)) {
@@ -227,12 +238,78 @@ export function loadCompilerConfig(options: LoadOptions = {}): CompilerConfig | 
   if (!rawObj || typeof rawObj !== 'object' || Array.isArray(rawObj)) {
     return null;
   }
-  const rec = rawObj as Record<string, unknown>;
+  return rawObj as Record<string, unknown>;
+}
+
+/**
+ * Load the optional `compiler` (or `compile`) section from `vx.config.js` / `vx.config.json`.
+ * Returns `null` when no config file or no compiler section is present.
+ */
+export function loadCompilerConfig(
+  options: LoadOptions = {}
+): CompilerConfig | null {
+  const rec = loadRawConfigObject(options);
+  if (!rec) return null;
   const section = rec.compiler ?? rec.compile;
   if (!section || typeof section !== 'object' || Array.isArray(section)) {
     return null;
   }
   return section as CompilerConfig;
+}
+
+/**
+ * Load the optional `networks` section from `vx.config.js` / `vx.config.json`.
+ * Returns `null` when no config file or no networks section is present.
+ */
+export function loadNetworksConfig(
+  options: LoadOptions = {}
+): NetworksConfig | null {
+  const rec = loadRawConfigObject(options);
+  if (!rec) return null;
+  const section = rec.networks;
+  if (!section || typeof section !== 'object' || Array.isArray(section)) {
+    return null;
+  }
+  return section as NetworksConfig;
+}
+
+/**
+ * Resolve a named network's RPC URL from `vx.config.js` / `vx.config.json`.
+ * @throws {VxConfigError} when the network or its `url` is missing.
+ */
+export function getNetworkRpcUrl(
+  networkName: string,
+  options: LoadOptions = {}
+): string {
+  const networks = loadNetworksConfig(options);
+  if (!networks || !networks[networkName]) {
+    throw new VxConfigError(
+      `Network "${networkName}" is not defined in vx.config.js / ${CONFIG_FILENAME}.`
+    );
+  }
+  const url = networks[networkName].url;
+  if (!url || typeof url !== 'string') {
+    throw new VxConfigError(
+      `Network "${networkName}" is missing a valid "url" field in vx.config.js / ${CONFIG_FILENAME}.`
+    );
+  }
+  return url;
+}
+
+/**
+ * Load the optional `deploy` section from `vx.config.js` / `vx.config.json`.
+ * Returns `null` when no config file or no deploy section is present.
+ */
+export function loadDeployConfig(
+  options: LoadOptions = {}
+): DeployConfig | null {
+  const rec = loadRawConfigObject(options);
+  if (!rec) return null;
+  const section = rec.deploy;
+  if (!section || typeof section !== 'object' || Array.isArray(section)) {
+    return null;
+  }
+  return section as DeployConfig;
 }
 
 /**

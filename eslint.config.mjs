@@ -22,7 +22,7 @@ export default [
       "*.tsbuildinfo",
       // Scaffolding templates are standalone mini-projects, not SDK source.
       "packages/template/",
-      "packages/hardhat/",
+      "packages/contracts/",
       "packages/react-template/",
       "packages/vue-template/",
       ".env",
