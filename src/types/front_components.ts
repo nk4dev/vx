@@ -1,8 +1,9 @@
 import type { CSSProperties } from 'react';
 
-export interface WalletState {
+export interface BrowserWalletState {
   address: string | null;
   chainId: string | null;
+  balanceWei?: bigint | null;
   isConnecting: boolean;
   copied: boolean;
   error: string | null;

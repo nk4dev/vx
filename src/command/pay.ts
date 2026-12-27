@@ -42,15 +42,19 @@ export async function handlePayCommand(argv: string[]) {
     error: argError,
   } = parseArgs(argv);
 
-  const fail = (message: string): never => {
+  const fail = (message: string): void => {
     if (json) console.log(JSON.stringify({ error: message }));
     else console.error(message);
-    process.exit(1);
+    process.exitCode = 1;
   };
 
-  if (argError) fail(argError);
+  if (argError) {
+    fail(argError);
+    return;
+  }
   if (!to || !amount) {
     fail('Usage: vx3 pay <to> <amount> [--rpc <url>] [--key <privateKey>] [--json]');
+    return;
   }
 
   let rpcUrl = rpcFlag;
@@ -59,6 +63,7 @@ export async function handlePayCommand(argv: string[]) {
       rpcUrl = getRpcUrl();
     } catch (err) {
       fail(`${(err as Error).message} Or pass --rpc <url>.`);
+      return;
     }
   }
 
@@ -72,6 +77,7 @@ export async function handlePayCommand(argv: string[]) {
     fail(
       'Private key not provided. Set PRIVATE_KEY environment variable or use --key <privateKey>'
     );
+    return;
   }
 
   if (!json) console.log(`Sending ${amount} ETH to ${to} via ${rpcUrl}`);
@@ -96,7 +102,7 @@ export async function handlePayCommand(argv: string[]) {
         console.log('Transaction confirmed in block', res.receipt.blockNumber);
       }
     }
-    process.exit(0);
+    process.exitCode = 0;
   } catch (err) {
     fail(`Payment failed: ${(err as Error).message}`);
   }

@@ -1,6 +1,7 @@
 {
   "name": "vx3",
   "version": "0.1.6",
+  "sideEffects": false,
   "description": "A CLI tool for vx3 smart contracts platform",
   "main": "dist/index.js",
   "module": "dist/esm/index.mjs",
@@ -45,7 +46,7 @@
     "test:ci": "jest --ci --coverage --watchAll=false"
   },
   "dependencies": {
-    "@vx3/solc-compiler": "github:nk4dev/vx-solc",
+    "@vx3/solc-compiler": "github:nk4dev/vx-solc#253f8a1",
     "ethers": "^6.15.0"
   },
   "peerDependencies": {
@@ -112,6 +113,60 @@
       "import": "./dist/esm/core/config.mjs",
       "require": "./dist/core/config.js",
       "default": "./dist/core/config.js"
+    },
+    "./schemas": {
+      "types": "./dist/schemas/index.d.ts",
+      "import": "./dist/esm/schemas/index.mjs",
+      "require": "./dist/schemas/index.js",
+      "default": "./dist/schemas/index.js"
+    },
+    "./mcp": {
+      "types": "./dist/mcp/index.d.ts",
+      "import": "./dist/esm/mcp/index.mjs",
+      "require": "./dist/mcp/index.js",
+      "default": "./dist/mcp/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing/index.d.ts",
+      "import": "./dist/esm/testing/index.mjs",
+      "require": "./dist/testing/index.js",
+      "default": "./dist/testing/index.js"
+    },
+    "./data": {
+      "types": "./dist/core/data/index.d.ts",
+      "import": "./dist/esm/core/data/index.mjs",
+      "require": "./dist/core/data/index.js",
+      "default": "./dist/core/data/index.js"
+    },
+    "./errors": {
+      "types": "./dist/core/errors.d.ts",
+      "import": "./dist/esm/core/errors.mjs",
+      "require": "./dist/core/errors.js",
+      "default": "./dist/core/errors.js"
+    },
+    "./payment": {
+      "types": "./dist/payment/index.d.ts",
+      "import": "./dist/esm/payment/index.mjs",
+      "require": "./dist/payment/index.js",
+      "default": "./dist/payment/index.js"
+    },
+    "./nft": {
+      "types": "./dist/nft/index.d.ts",
+      "import": "./dist/esm/nft/index.mjs",
+      "require": "./dist/nft/index.js",
+      "default": "./dist/nft/index.js"
+    },
+    "./deploy": {
+      "types": "./dist/deploy/index.d.ts",
+      "import": "./dist/esm/deploy/index.mjs",
+      "require": "./dist/deploy/index.js",
+      "default": "./dist/deploy/index.js"
+    },
+    "./chains": {
+      "types": "./dist/core/chains/index.d.ts",
+      "import": "./dist/esm/core/chains/index.mjs",
+      "require": "./dist/core/chains/index.js",
+      "default": "./dist/core/chains/index.js"
     },
     "./dist/*": "./dist/*",
     "./package.json": "./package.json"

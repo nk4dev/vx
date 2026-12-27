@@ -1,6 +1,11 @@
 'use strict';
 
-const { getGasFees, getBlockNumber } = require('../../dist/core/data/index');
+const {
+  getGasFees,
+  getBlockNumber,
+  getBalance,
+  getBalanceWei,
+} = require('../../dist/core/data/index');
 
 const ORIGINAL_FETCH = global.fetch;
 
@@ -68,5 +73,31 @@ describe('getBlockNumber()', () => {
       eth_blockNumber: () => '0x7b', // 123
     });
     await expect(getBlockNumber('http://localhost:8545')).resolves.toBe(123);
+  });
+});
+
+describe('getBalanceWei()', () => {
+  afterEach(() => {
+    global.fetch = ORIGINAL_FETCH;
+  });
+
+  it('returns exact bigint wei without float truncation', async () => {
+    mockRpc({
+      eth_getBalance: () => '0xde0b6b3a7640001', // 1 ETH + 1 wei
+    });
+    await expect(
+      getBalanceWei('http://localhost:8545', '0x' + '1'.repeat(40))
+    ).resolves.toBe(1000000000000000001n);
+  });
+
+  it('rejects empty address and handles 0x0 / null / large values', async () => {
+    await expect(getBalanceWei('http://localhost:8545', '  ')).rejects.toThrow(/Invalid address/);
+    mockRpc({ eth_getBalance: () => null });
+    await expect(getBalanceWei('http://localhost:8545', '0x' + '1'.repeat(40))).resolves.toBe(0n);
+
+    const large = 100000n * 10n ** 18n + 7n;
+    mockRpc({ eth_getBalance: () => '0x' + large.toString(16) });
+    await expect(getBalanceWei('http://localhost:8545', '0x' + '1'.repeat(40))).resolves.toBe(large);
+    await expect(getBalance('http://localhost:8545', '0x' + '1'.repeat(40))).resolves.toBe(100000);
   });
 });

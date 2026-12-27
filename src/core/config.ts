@@ -8,6 +8,7 @@
 import * as fs from 'node:fs';
 import { createRequire } from 'node:module';
 import * as path from 'node:path';
+import { VxError } from './errors';
 
 export type RpcProtocol = 'http' | 'https' | 'ws' | 'wss';
 
@@ -70,9 +71,9 @@ export interface DeployConfig {
 }
 
 /** Thrown for any missing / malformed / invalid vx.config.json. */
-export class VxConfigError extends Error {
+export class VxConfigError extends VxError {
   constructor(message: string) {
-    super(message);
+    super('VX_CONFIG_INVALID', message, { retryable: false });
     this.name = 'VxConfigError';
   }
 }

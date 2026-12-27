@@ -240,6 +240,85 @@ describe('deployContract()', () => {
       })
     ).rejects.toThrow(/connected to a provider/i);
   });
+
+  it('rejects deployment violating policy.maxAmountWei before calling factory.deploy', async () => {
+    deploySpy = jest.spyOn(ethers.ContractFactory.prototype, 'deploy');
+    const mockSigner = {
+      provider: {
+        getNetwork: async () => ({ chainId: 31337n }),
+      },
+      getAddress: async () => '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266',
+    };
+    await expect(
+      deployContract({
+        artifact: { contractName: 'Sample', abi: SAMPLE_ABI, bytecode: SAMPLE_BYTECODE },
+        signer: mockSigner,
+        value: '2.0',
+        policy: { maxAmountWei: ethers.parseEther('1.0') },
+      })
+    ).rejects.toThrow(/maxAmountWei/);
+    expect(deploySpy).not.toHaveBeenCalled();
+  });
+
+  it('simulates deployment without broadcasting when dryRun is true', async () => {
+    deploySpy = jest.spyOn(ethers.ContractFactory.prototype, 'deploy');
+    const txSpy = jest
+      .spyOn(ethers.ContractFactory.prototype, 'getDeployTransaction')
+      .mockResolvedValue({ data: SAMPLE_BYTECODE });
+    const mockSigner = {
+      provider: {
+        getNetwork: async () => ({ chainId: 31337n }),
+        call: jest.fn(async () => '0x6080'),
+        estimateGas: jest.fn(async () => 120000n),
+      },
+      getAddress: async () => '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266',
+    };
+    const res = await deployContract({
+      artifact: { contractName: 'Sample', abi: SAMPLE_ABI, bytecode: SAMPLE_BYTECODE },
+      signer: mockSigner,
+      dryRun: true,
+    });
+    txSpy.mockRestore();
+    expect(res.dryRun).toBe(true);
+    expect(res.address).toBe('');
+    expect(res.simulation).toEqual({ ok: true, gasEstimate: 120000n, chainId: 31337 });
+    expect(deploySpy).not.toHaveBeenCalled();
+  });
+
+  it('rejects disallowed chainId and failed simulateBeforeSend without calling deploy', async () => {
+    deploySpy = jest.spyOn(ethers.ContractFactory.prototype, 'deploy');
+    const mockSigner = {
+      provider: {
+        getNetwork: async () => ({ chainId: 1n }),
+        call: jest.fn(async () => {
+          throw new Error('execution reverted: bad constructor');
+        }),
+        estimateGas: jest.fn(),
+      },
+      getAddress: async () => '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266',
+    };
+
+    await expect(
+      deployContract({
+        artifact: { contractName: 'Sample', abi: SAMPLE_ABI, bytecode: SAMPLE_BYTECODE },
+        signer: mockSigner,
+        policy: { allowedChainIds: [31337] },
+      })
+    ).rejects.toMatchObject({ code: 'VX_POLICY_DENIED' });
+
+    const txSpy = jest
+      .spyOn(ethers.ContractFactory.prototype, 'getDeployTransaction')
+      .mockResolvedValue({ data: SAMPLE_BYTECODE });
+    await expect(
+      deployContract({
+        artifact: { contractName: 'Sample', abi: SAMPLE_ABI, bytecode: SAMPLE_BYTECODE },
+        signer: mockSigner,
+        policy: { simulateBeforeSend: true },
+      })
+    ).rejects.toMatchObject({ code: 'VX_SIMULATION_FAILED' });
+    txSpy.mockRestore();
+    expect(deploySpy).not.toHaveBeenCalled();
+  });
 });
 
 describe('vx3 deploy CLI', () => {

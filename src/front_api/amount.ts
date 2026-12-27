@@ -23,3 +23,27 @@ export function ethToWei(amount: string): bigint {
 export function ethToWeiHex(amount: string): string {
   return '0x' + ethToWei(amount).toString(16);
 }
+
+/**
+ * Multiply an ETH decimal string by a non-negative integer quantity using exact
+ * BigInt arithmetic (never floats).
+ */
+export function multiplyEthToWei(unitEth: string, quantity: number): bigint {
+  if (!Number.isInteger(quantity) || quantity < 0) {
+    throw new Error(`Invalid quantity: ${quantity}`);
+  }
+  return ethToWei(unitEth) * BigInt(quantity);
+}
+
+/**
+ * Format a wei (`bigint`) value as an ETH decimal string with trailing zeros stripped.
+ */
+export function weiToEthString(wei: bigint): string {
+  const negative = wei < 0n;
+  const abs = negative ? -wei : wei;
+  const factor = 10n ** 18n;
+  const whole = abs / factor;
+  const frac = (abs % factor).toString().padStart(18, '0').replace(/0+$/, '');
+  const formatted = frac ? `${whole.toString()}.${frac}` : whole.toString();
+  return negative ? `-${formatted}` : formatted;
+}

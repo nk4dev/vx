@@ -1,6 +1,6 @@
 import { useState, useCallback } from 'react';
 import { useWallet } from './use-wallet';
-import { ethToWeiHex } from '../amount';
+import { multiplyEthToWei, ethToWeiHex, weiToEthString } from '../amount';
 import { jsonRpcCall } from '../../core/rpc/client';
 import { DEFAULT_BROWSER_RPC_URL } from '../gas';
 import type {
@@ -24,15 +24,22 @@ async function readJson(resp: Response): Promise<{
   }
 }
 
+/** Default ERC-721 `mint()` 4-byte selector used when `data` is omitted. */
+export const DEFAULT_MINT_SELECTOR = '0x1249c58b';
+
 export function computeTotalEth(
   priceEth: string | undefined,
   quantity: number
 ): string {
   if (!priceEth || !priceEth.trim()) return '0';
-  const unit = Number(priceEth);
-  if (!Number.isFinite(unit) || unit <= 0) return '0';
-  const total = unit * quantity;
-  return total.toFixed(6).replace(/\.?0+$/, '') || '0';
+  const qty = Math.floor(quantity);
+  if (!Number.isFinite(qty) || qty <= 0) return '0';
+  try {
+    const totalWei = multiplyEthToWei(priceEth, qty);
+    return totalWei <= 0n ? '0' : weiToEthString(totalWei);
+  } catch {
+    return '0';
+  }
 }
 
 export async function mintViaApi(
@@ -87,7 +94,7 @@ export async function mintViaRpc(
       from,
       to: opts.contractAddress,
       value: valueHex,
-      data: opts.data ?? '0x1249c58b',
+      data: opts.data ?? DEFAULT_MINT_SELECTOR,
     },
   ]);
   return { txHash, quantity };
@@ -112,7 +119,7 @@ export async function mintViaWallet(
         from: targetAddress,
         to: opts.contractAddress,
         value: valueHex,
-        data: opts.data ?? '0x1249c58b',
+        data: opts.data ?? DEFAULT_MINT_SELECTOR,
       },
     ],
   })) as string;

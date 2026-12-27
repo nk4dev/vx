@@ -33,7 +33,7 @@ function request(server, { method = 'GET', path = '/', headers = {}, body } = {}
           } catch {
             json = data;
           }
-          resolve({ status: res.statusCode, body: json });
+          resolve({ status: res.statusCode, headers: res.headers, body: json });
         });
       }
     );
@@ -146,6 +146,109 @@ describe('vx3 api — POST /api/pay', () => {
       amountEth: '0.5',
       rpcUrl: 'http://127.0.0.1:8545',
     });
+  });
+
+  it('replays cached result for duplicate Idempotency-Key without double-sending', async () => {
+    const opts = {
+      method: 'POST',
+      path: '/api/pay',
+      headers: {
+        'Content-Type': 'application/json',
+        'Idempotency-Key': 'req-123',
+      },
+      body: { to: '0x' + '1'.repeat(40), amountEth: '0.1', rpcUrl: 'http://127.0.0.1:8545' },
+    };
+    const first = await request(server, opts);
+    const second = await request(server, opts);
+    expect(first.status).toBe(200);
+    expect(second.status).toBe(200);
+    expect(second.headers['x-idempotent-replay']).toBe('true');
+    expect(second.body.txHash).toBe('0xtxhash');
+    expect(sendPayment).toHaveBeenCalledTimes(1);
+  });
+
+  it('supports body idempotencyKey and treats distinct keys separately', async () => {
+    const res1 = await request(server, {
+      method: 'POST',
+      path: '/api/pay',
+      headers: { 'Content-Type': 'application/json' },
+      body: {
+        to: '0x' + '1'.repeat(40),
+        amountEth: '0.1',
+        rpcUrl: 'http://127.0.0.1:8545',
+        idempotencyKey: 'body-key-1',
+      },
+    });
+    const res2 = await request(server, {
+      method: 'POST',
+      path: '/api/pay',
+      headers: { 'Content-Type': 'application/json' },
+      body: {
+        to: '0x' + '1'.repeat(40),
+        amountEth: '0.1',
+        rpcUrl: 'http://127.0.0.1:8545',
+        idempotencyKey: 'body-key-1',
+      },
+    });
+    const res3 = await request(server, {
+      method: 'POST',
+      path: '/api/pay',
+      headers: { 'Content-Type': 'application/json' },
+      body: {
+        to: '0x' + '1'.repeat(40),
+        amountEth: '0.1',
+        rpcUrl: 'http://127.0.0.1:8545',
+        idempotencyKey: 'body-key-2',
+      },
+    });
+    expect(res1.status).toBe(200);
+    expect(res2.headers['x-idempotent-replay']).toBe('true');
+    expect(res3.headers['x-idempotent-replay']).toBeUndefined();
+    expect(sendPayment).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('vx3 api — server policy & showKeys', () => {
+  it('forwards configured server policy to sendPayment()', async () => {
+    sendPayment.mockClear();
+    const policy = { maxAmountWei: 10n ** 18n };
+    const srv = localServer({ host: '127.0.0.1', port: 0, quiet: true, policy });
+    await new Promise((r) => srv.on('listening', r));
+    try {
+      const res = await request(srv, {
+        method: 'POST',
+        path: '/api/pay',
+        headers: { 'Content-Type': 'application/json' },
+        body: { to: '0x' + '1'.repeat(40), amountEth: '0.1', rpcUrl: 'http://127.0.0.1:8545' },
+      });
+      expect(res.status).toBe(200);
+      expect(sendPayment.mock.calls[0][0].policy).toBe(policy);
+    } finally {
+      await new Promise((r) => srv.close(r));
+    }
+  });
+
+  it('hides private keys and mnemonic unless showKeys is true', async () => {
+    const spy = jest.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      const srvHidden = localServer({ host: '127.0.0.1', port: 0, quiet: false });
+      await new Promise((r) => srvHidden.on('listening', r));
+      const hiddenOutput = spy.mock.calls.map((c) => c.join(' ')).join('\n');
+      expect(hiddenOutput).toMatch(/--show-keys/);
+      expect(hiddenOutput).not.toMatch(/test test test test/);
+      expect(hiddenOutput).not.toMatch(/0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80/);
+      await new Promise((r) => srvHidden.close(r));
+
+      spy.mockClear();
+      const srvShown = localServer({ host: '127.0.0.1', port: 0, quiet: false, showKeys: true });
+      await new Promise((r) => srvShown.on('listening', r));
+      const shownOutput = spy.mock.calls.map((c) => c.join(' ')).join('\n');
+      expect(shownOutput).toMatch(/test test test test/);
+      expect(shownOutput).toMatch(/0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80/);
+      await new Promise((r) => srvShown.close(r));
+    } finally {
+      spy.mockRestore();
+    }
   });
 });
 

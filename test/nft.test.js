@@ -212,3 +212,97 @@ describe('mintNFT() — overrides, custom ABI & errors', () => {
     );
   });
 });
+
+describe('mintNFT() — policy & dryRun', () => {
+  it('blocks disallowed contract address via policy before calling mint', async () => {
+    await expect(
+      mintNFT({
+        ...BASE,
+        tokenId: 1n,
+        policy: { allowedRecipients: ['0x' + '1'.repeat(40)] },
+      })
+    ).rejects.toThrow(/allowedRecipients/);
+    expect(mockMint).not.toHaveBeenCalled();
+  });
+
+  it('returns simulation result without calling mint when dryRun is true', async () => {
+    const signer = {
+      address: '0xSignerAddress',
+      getAddress: jest.fn(async () => '0xSignerAddress'),
+      sendTransaction: jest.fn(),
+      provider: {
+        getCode: jest.fn(async () => '0x6080'),
+        getNetwork: jest.fn(async () => ({ chainId: 31337n })),
+        call: jest.fn(async () => '0x'),
+        estimateGas: jest.fn(async () => 85000n),
+      },
+    };
+    const res = await mintNFT({
+      signer,
+      contractAddress: BASE.contractAddress,
+      tokenId: 1n,
+      dryRun: true,
+    });
+    expect(res.dryRun).toBe(true);
+    expect(res.txHash).toBe('');
+    expect(res.simulation.ok).toBe(true);
+    expect(mockMint).not.toHaveBeenCalled();
+  });
+
+  it('throws VX_CONTRACT_NOT_FOUND when contract code is missing', async () => {
+    mockGetCode.mockResolvedValueOnce('0x');
+    await expect(mintNFT({ ...BASE, tokenId: 1n })).rejects.toMatchObject({
+      code: 'VX_CONTRACT_NOT_FOUND',
+    });
+  });
+
+  it('throws VX_SIMULATION_FAILED when policy.simulateBeforeSend fails', async () => {
+    const signer = {
+      address: '0xSignerAddress',
+      getAddress: jest.fn(async () => '0xSignerAddress'),
+      sendTransaction: jest.fn(),
+      provider: {
+        getCode: jest.fn(async () => '0x6080'),
+        getNetwork: jest.fn(async () => ({ chainId: 31337n })),
+        call: jest.fn(async () => {
+          throw new Error('execution reverted: sold out');
+        }),
+        estimateGas: jest.fn(),
+      },
+    };
+    await expect(
+      mintNFT({
+        signer,
+        contractAddress: BASE.contractAddress,
+        tokenId: 1n,
+        policy: { simulateBeforeSend: true },
+      })
+    ).rejects.toMatchObject({ code: 'VX_SIMULATION_FAILED' });
+    expect(mockMint).not.toHaveBeenCalled();
+  });
+
+  it('rejects disallowed chainId and respects custom confirmations', async () => {
+    const signer = {
+      address: '0xSignerAddress',
+      getAddress: jest.fn(async () => '0xSignerAddress'),
+      sendTransaction: jest.fn(),
+      provider: {
+        getCode: jest.fn(async () => '0x6080'),
+        getNetwork: jest.fn(async () => ({ chainId: 1n })),
+      },
+    };
+    await expect(
+      mintNFT({
+        signer,
+        contractAddress: BASE.contractAddress,
+        tokenId: 1n,
+        policy: { allowedChainIds: [31337] },
+      })
+    ).rejects.toMatchObject({ code: 'VX_POLICY_DENIED' });
+
+    const waitFn = jest.fn().mockResolvedValue({ blockNumber: 88 });
+    mockMint.mockResolvedValueOnce({ hash: '0xconf', wait: waitFn });
+    await mintNFT({ ...BASE, tokenId: 2n, confirmations: 2 });
+    expect(waitFn).toHaveBeenCalledWith(2);
+  });
+});

@@ -190,3 +190,174 @@ describe('sendPayment() — confirmations & error propagation', () => {
     );
   });
 });
+
+describe('sendPayment() — signer, policy & dryRun', () => {
+  it('supports a custom signer without privateKey or rpcUrl', async () => {
+    const signerSend = jest.fn().mockResolvedValue({
+      hash: '0xsignerhash',
+      wait: jest.fn().mockResolvedValue({ blockNumber: 99 }),
+    });
+    const signer = {
+      getAddress: jest.fn(async () => '0xSender'),
+      sendTransaction: signerSend,
+      provider: {
+        getNetwork: jest.fn(async () => ({ chainId: 31337n })),
+        call: jest.fn(async () => '0x'),
+        estimateGas: jest.fn(async () => 21000n),
+      },
+    };
+    const res = await sendPayment({
+      signer,
+      to: '0x' + '2'.repeat(40),
+      amountEth: '0.25',
+      policy: { allowedChainIds: [31337], allowedRecipients: ['0x' + '2'.repeat(40)] },
+    });
+    expect(res.txHash).toBe('0xsignerhash');
+    expect(signerSend).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects disallowed recipient before signing', async () => {
+    const signerSend = jest.fn();
+    const signer = {
+      getAddress: jest.fn(async () => '0xSender'),
+      sendTransaction: signerSend,
+    };
+    await expect(
+      sendPayment({
+        signer,
+        to: '0x' + '9'.repeat(40),
+        amountEth: '0.1',
+        policy: { allowedRecipients: ['0x' + '1'.repeat(40)] },
+      })
+    ).rejects.toThrow(/allowedRecipients/);
+    expect(signerSend).not.toHaveBeenCalled();
+  });
+
+  it('simulates without broadcasting when dryRun is true', async () => {
+    const signerSend = jest.fn();
+    const call = jest.fn(async () => '0x');
+    const estimateGas = jest.fn(async () => 21000n);
+    const signer = {
+      getAddress: jest.fn(async () => '0xSender'),
+      sendTransaction: signerSend,
+      provider: {
+        getNetwork: jest.fn(async () => ({ chainId: 31337n })),
+        call,
+        estimateGas,
+      },
+    };
+    const res = await sendPayment({
+      signer,
+      to: '0x' + '2'.repeat(40),
+      amountEth: '0.1',
+      dryRun: true,
+    });
+    expect(res.dryRun).toBe(true);
+    expect(res.txHash).toBe('');
+    expect(res.simulation).toEqual({
+      ok: true,
+      gasEstimate: 21000n,
+      chainId: 31337,
+    });
+    expect(signerSend).not.toHaveBeenCalled();
+    expect(call).toHaveBeenCalledTimes(1);
+    expect(estimateGas).toHaveBeenCalledTimes(1);
+  });
+
+  it('throws VX_SIMULATION_FAILED when policy.simulateBeforeSend fails', async () => {
+    const signerSend = jest.fn();
+    const signer = {
+      getAddress: jest.fn(async () => '0xSender'),
+      sendTransaction: signerSend,
+      provider: {
+        getNetwork: jest.fn(async () => ({ chainId: 31337n })),
+        call: jest.fn(async () => {
+          throw new Error('execution reverted: paused');
+        }),
+        estimateGas: jest.fn(),
+      },
+    };
+    await expect(
+      sendPayment({
+        signer,
+        to: '0x' + '2'.repeat(40),
+        amountEth: '0.1',
+        policy: { simulateBeforeSend: true },
+      })
+    ).rejects.toMatchObject({ code: 'VX_SIMULATION_FAILED' });
+    expect(signerSend).not.toHaveBeenCalled();
+  });
+
+  it('returns simulation alongside txHash when simulateBeforeSend succeeds', async () => {
+    const signer = {
+      getAddress: jest.fn(async () => '0xSender'),
+      sendTransaction: jest.fn().mockResolvedValue({
+        hash: '0xsimok',
+        wait: jest.fn().mockResolvedValue({ blockNumber: 12 }),
+      }),
+      provider: {
+        getNetwork: jest.fn(async () => ({ chainId: 31337n })),
+        call: jest.fn(async () => '0x'),
+        estimateGas: jest.fn(async () => 21000n),
+      },
+    };
+    const res = await sendPayment({
+      signer,
+      to: '0x' + '2'.repeat(40),
+      amountEth: '0.1',
+      confirmations: 3,
+      policy: { simulateBeforeSend: true },
+    });
+    expect(res.txHash).toBe('0xsimok');
+    expect(res.simulation).toEqual({ ok: true, gasEstimate: 21000n, chainId: 31337 });
+  });
+
+  it('skips sending when policy.dryRun is true', async () => {
+    const signerSend = jest.fn();
+    const signer = {
+      getAddress: jest.fn(async () => '0xSender'),
+      sendTransaction: signerSend,
+      provider: {
+        getNetwork: jest.fn(async () => ({ chainId: 31337n })),
+        call: jest.fn(async () => '0x'),
+        estimateGas: jest.fn(async () => 21000n),
+      },
+    };
+    const res = await sendPayment({
+      signer,
+      to: '0x' + '2'.repeat(40),
+      amountEth: '0.1',
+      policy: { dryRun: true },
+    });
+    expect(res.dryRun).toBe(true);
+    expect(signerSend).not.toHaveBeenCalled();
+  });
+
+  it('rejects amount exceeding maxAmountWei and mismatched allowedChainIds', async () => {
+    const signerSend = jest.fn();
+    const signer = {
+      getAddress: jest.fn(async () => '0xSender'),
+      sendTransaction: signerSend,
+      provider: {
+        getNetwork: jest.fn(async () => ({ chainId: 1n })),
+      },
+    };
+    await expect(
+      sendPayment({
+        signer,
+        to: '0x' + '2'.repeat(40),
+        amountEth: '1.5',
+        policy: { maxAmountWei: 10n ** 18n },
+      })
+    ).rejects.toMatchObject({ code: 'VX_POLICY_DENIED' });
+    await expect(
+      sendPayment({
+        signer,
+        to: '0x' + '2'.repeat(40),
+        amountEth: '0.1',
+        policy: { allowedChainIds: [31337] },
+      })
+    ).rejects.toMatchObject({ code: 'VX_POLICY_DENIED' });
+    expect(signerSend).not.toHaveBeenCalled();
+  });
+});

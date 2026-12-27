@@ -10,6 +10,14 @@ import {
   type Signer,
 } from 'ethers';
 import { loadCompilerConfig } from '../core/config';
+import { VxError } from '../core/errors';
+import { safeInvokeHook } from '../core/logger';
+import {
+  simulateTransaction,
+  validateTxPolicy,
+  type SimulationProvider,
+} from '../core/policy';
+import type { SimulateResult } from '../types/signer';
 import type {
   ContractArtifactInput,
   DeployContractOptions,
@@ -202,6 +210,20 @@ export async function deployContract(
   }
 
   const provider = signer.provider!;
+  const simProvider = provider as unknown as SimulationProvider;
+  const valueWei = opts.value !== undefined ? parseEther(opts.value) : 0n;
+  let chainId: number | null = null;
+  if (
+    opts.policy?.allowedChainIds &&
+    opts.policy.allowedChainIds.length > 0 &&
+    simProvider.getNetwork
+  ) {
+    const net = await simProvider.getNetwork();
+    chainId = Number(net.chainId);
+  }
+
+  validateTxPolicy({ valueWei, chainId }, opts.policy);
+
   const overrides: Record<string, unknown> = {};
   if (opts.gasLimit !== undefined) overrides.gasLimit = opts.gasLimit;
   if (opts.maxFeePerGas !== undefined) {
@@ -214,12 +236,51 @@ export async function deployContract(
     );
   }
   if (opts.value !== undefined) {
-    overrides.value = parseEther(opts.value);
+    overrides.value = valueWei;
   }
 
   const factory = new ContractFactory(artifact.abi, artifact.bytecode, signer);
   const args = opts.args ?? [];
   const hasOverrides = Object.keys(overrides).length > 0;
+
+  const shouldDryRun = Boolean(opts.dryRun || opts.policy?.dryRun);
+  safeInvokeHook(opts.hooks?.onBeforeTx, {
+    kind: 'deploy',
+    valueWei,
+    chainId,
+    dryRun: shouldDryRun,
+  });
+  let simulation: SimulateResult | undefined;
+  if (shouldDryRun || opts.policy?.simulateBeforeSend) {
+    const deployTx = await factory.getDeployTransaction(
+      ...args,
+      ...(hasOverrides ? [overrides] : [])
+    );
+    simulation = await simulateTransaction(simProvider, deployTx);
+    if (shouldDryRun) {
+      const deployer = await signer.getAddress();
+      return {
+        contractName: artifact.contractName,
+        address: '',
+        txHash: '',
+        blockNumber: null,
+        chainId: simulation.chainId ?? chainId ?? 0,
+        deployer,
+        abi: artifact.abi,
+        receipt: null,
+        dryRun: true,
+        simulation,
+      };
+    }
+    if (!simulation.ok) {
+      throw new VxError(
+        'VX_SIMULATION_FAILED',
+        `Deployment simulation failed: ${simulation.revertReason ?? 'unknown reason'}`,
+        { retryable: false, details: { contractName: artifact.contractName } }
+      );
+    }
+  }
+
   const contract = await factory.deploy(
     ...args,
     ...(hasOverrides ? [overrides] : [])

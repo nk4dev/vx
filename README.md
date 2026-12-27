@@ -32,6 +32,28 @@ SDK docs: <https://vx.nknighta.me/>
 ## Install
 
 ```bash
+npm install vx3
+# or
+bun add vx3
+```
+
+Minimal runnable SDK example:
+
+```ts
+import vx from 'vx3';
+
+const rpcUrl = 'http://127.0.0.1:8545';
+const blockNumber = await vx.getBlockNumber(rpcUrl);
+const balanceWei = await vx.getBalanceWei(
+  rpcUrl,
+  '0xf39Fd6e51aad88F6F4ce6aB8827279cffFb92266'
+);
+console.log({ blockNumber, balanceWei: balanceWei.toString() });
+```
+
+### From source
+
+```bash
 git clone https://github.com/nk4dev/vx
 cd vx
 bun i
@@ -49,9 +71,9 @@ vx3 <command> [...options]
 | --- | --- |
 | `init [name]` | Create a project directory (`name`, default `my-vx-project`) from the template. Fails if it exists. |
 | `create [name]` | Scaffold a new project (interactive if name omitted). |
-| `api` | Start the local helper API server on port 8545. It does **not** run an EVM. Endpoints: `/api`, `/api/block`, `/api/accounts`, `/api/pay` (POST), `/events` (SSE), `/debug` (with `--debug`); they use the RPC in `vx.config.json`. Flags: `--host`, `--port`, `--debug`, `--env`, `--chains`, `--allow-origin <origin>` (lets a frontend dev server call `/api/pay`). (`node` is a deprecated alias.) |
+| `api` | Start the local helper API server on port 8545. It does **not** run an EVM. Endpoints: `/api`, `/api/block`, `/api/accounts`, `/api/pay` (POST, supports `Idempotency-Key`), `/events` (SSE), `/debug` (with `--debug`). Private keys are hidden unless `--show-keys` is passed. Flags: `--host`, `--port`, `--debug`, `--show-keys`, `--env`, `--chains`, `--allow-origin <origin>`. (`node` is a deprecated alias.) |
 | `dash` | **Open the real-time developer dashboard (port 4000).** |
-| `setup hardhat\|react` | Add Hardhat or a React frontend to the current project. |
+| `setup contracts\|react` | Add contracts template or a React frontend to the current project. |
 | `rpc init\|list` | Create a starter `vx.config.json` / show the configured RPC URL. |
 | `pay <to> <amount>` | Send a transaction. Flags: `-r/--rpc`, `-k/--key` (prefer the `PRIVATE_KEY` env var), `--json`. |
 | `gas` | Show current gas fees from your RPC. Flags: `--rpc`, `--json`. |
@@ -59,6 +81,7 @@ vx3 <command> [...options]
 | `nft mint <contract>` | Mint an NFT. Flags: `--to`, `--id`, `--uri`, `--fn`, `--rpc`, `--key`, `--json`. |
 | `generate template/<react\|vue> [dir]` | Generate a template (`generate list` to list; `--debug` uses the local SDK). Depends on the latest published `vx3` unless `--sdk-version <version>` is given. |
 | `compile <entry.sol>` | Compile with VXC. Flags: `-o/--out` (default `artifacts/vxc`), `--optimize`, `--runs` (200), `--evm`, `--base`, `--metadata`, `--remap k=v`. |
+| `deploy <Contract\|artifact.json>` | Deploy a compiled smart contract or run `--script <path>`. Flags: `--args`, `--arg`, `-r/--rpc`, `-n/--network`, `--compile`, `--save`, `--json`. |
 | `sol hello` | Solidity helper sample. |
 | `info` | Display the remote VX platform version. |
 | `--version`, `-v` | Show SDK version. |
@@ -118,7 +141,7 @@ import { ConnectWallet, SendPayment, GasTracker, NFTMinter } from 'vx3/vue';
 
 | Package | Path | Purpose |
 | --- | --- | --- |
-| `@vx3/hardhat` | `packages/hardhat` | Hardhat config preset for VX3 projects. |
+| `@vx3/contracts` | `packages/contracts` | Smart contract starter template for VX3 projects. |
 | `@vx3/template` | `packages/template` | Default project template. |
 | `@vx3/react-template` | `packages/react-template` | React starter. |
 | `@vx3/vue-template` | `packages/vue-template` | Vue starter. |

@@ -17,6 +17,15 @@ describe('ESM & TypeScript declaration outputs', () => {
       'dist/front_api/react.d.ts',
       'dist/front_api/vue.d.ts',
       'dist/core/config.d.ts',
+      'dist/schemas/index.d.ts',
+      'dist/mcp/index.d.ts',
+      'dist/testing/index.d.ts',
+      'dist/core/data/index.d.ts',
+      'dist/core/errors.d.ts',
+      'dist/payment/index.d.ts',
+      'dist/nft/index.d.ts',
+      'dist/deploy/index.d.ts',
+      'dist/core/chains/index.d.ts',
     ];
     for (const rel of expectedTypes) {
       expect(fs.existsSync(path.join(rootDir, rel))).toBe(true);
@@ -56,7 +65,13 @@ describe('ESM & TypeScript declaration outputs', () => {
         getRpcUrl,
         getBlockNumber,
         getBalance,
+        getBalanceWei,
         getGasFees,
+        VxError,
+        classifyRpcError,
+        redactSecrets,
+        validateTxPolicy,
+        simulateTransaction,
         payment,
         deploy,
         deployContract,
@@ -78,6 +93,12 @@ describe('ESM & TypeScript declaration outputs', () => {
         useNFTMinter,
       } from './dist/esm/index.mjs';
       import browserDefault, {
+        getBalanceWei as browserGetBalanceWei,
+        VxError as BrowserVxError,
+        classifyRpcError as browserClassifyRpcError,
+        redactSecrets as browserRedactSecrets,
+        validateTxPolicy as browserValidateTxPolicy,
+        simulateTransaction as browserSimulateTransaction,
         mintNFT as browserMintNFT,
         payment as browserPayment,
         Payment as BrowserPayment,
@@ -122,7 +143,13 @@ describe('ESM & TypeScript declaration outputs', () => {
       assert(typeof getRpcUrl === 'function', 'getRpcUrl');
       assert(typeof getBlockNumber === 'function', 'getBlockNumber');
       assert(typeof getBalance === 'function', 'getBalance');
+      assert(typeof getBalanceWei === 'function', 'getBalanceWei');
       assert(typeof getGasFees === 'function', 'getGasFees');
+      assert(typeof VxError === 'function', 'VxError');
+      assert(typeof classifyRpcError === 'function', 'classifyRpcError');
+      assert(typeof redactSecrets === 'function', 'redactSecrets');
+      assert(typeof validateTxPolicy === 'function', 'validateTxPolicy');
+      assert(typeof simulateTransaction === 'function', 'simulateTransaction');
       assert(typeof payment.sendPayment === 'function', 'payment.sendPayment');
       assert(typeof deploy.deployContract === 'function', 'deploy.deployContract');
       assert(typeof deployContract === 'function', 'deployContract');
@@ -148,6 +175,13 @@ describe('ESM & TypeScript declaration outputs', () => {
       }
 
       assert(typeof browserDefault.getBalance === 'function', 'browserDefault.getBalance');
+      assert(typeof browserDefault.getBalanceWei === 'function', 'browserDefault.getBalanceWei');
+      assert(typeof browserGetBalanceWei === 'function', 'browserGetBalanceWei');
+      assert(typeof BrowserVxError === 'function', 'BrowserVxError');
+      assert(typeof browserClassifyRpcError === 'function', 'browserClassifyRpcError');
+      assert(typeof browserRedactSecrets === 'function', 'browserRedactSecrets');
+      assert(typeof browserValidateTxPolicy === 'function', 'browserValidateTxPolicy');
+      assert(typeof browserSimulateTransaction === 'function', 'browserSimulateTransaction');
       assert(typeof browserMintNFT === 'function', 'browserMintNFT');
       assert(typeof browserPayment.sendPayment === 'function', 'browserPayment.sendPayment');
       for (const [name, fn] of Object.entries({
@@ -197,5 +231,82 @@ describe('ESM & TypeScript declaration outputs', () => {
       encoding: 'utf-8',
     });
     expect(out.trim()).toBe('ESM_OK');
+  });
+
+  it('disambiguates BrowserWalletState from WalletState in emitted declarations', () => {
+    const frontTypes = fs.readFileSync(
+      path.join(rootDir, 'dist/types/front_components.d.ts'),
+      'utf-8'
+    );
+    expect(frontTypes).toContain('export interface BrowserWalletState');
+    expect(frontTypes).not.toContain('export interface WalletState');
+
+    const rootTypes = fs.readFileSync(
+      path.join(rootDir, 'dist/index.d.ts'),
+      'utf-8'
+    );
+    expect(rootTypes).toContain('BrowserWalletState');
+    expect(rootTypes).toContain('VxError');
+    expect(rootTypes).toContain('getBalanceWei');
+  });
+
+  it('supports native Node ESM imports on schemas, mcp, and testing subpaths', () => {
+    const script = `
+      import { vxSchemas, validateInput } from './dist/esm/schemas/index.mjs';
+      import { createVxMcpTools, findVxMcpTool } from './dist/esm/mcp/index.mjs';
+      import { createMockRpcServer, createTestSigner } from './dist/esm/testing/index.mjs';
+      const assert = (c, m) => { if (!c) throw new Error(m); };
+      assert(typeof vxSchemas === 'object', 'vxSchemas');
+      assert(typeof validateInput === 'function', 'validateInput');
+      assert(typeof createVxMcpTools === 'function', 'createVxMcpTools');
+      assert(typeof findVxMcpTool === 'function', 'findVxMcpTool');
+      assert(typeof createMockRpcServer === 'function', 'createMockRpcServer');
+      assert(typeof createTestSigner === 'function', 'createTestSigner');
+      console.log('PHASE3_ESM_OK');
+    `;
+    const out = execFileSync(nodeBin, ['--input-type=module', '-e', script], {
+      cwd: rootDir,
+      encoding: 'utf-8',
+    });
+    expect(out.trim()).toBe('PHASE3_ESM_OK');
+  });
+
+  it('keeps Phase 4 browser subpaths Node-free and supports native ESM imports', () => {
+    const browserSubpaths = [
+      'dist/esm/core/data/index.mjs',
+      'dist/esm/core/errors.mjs',
+      'dist/esm/core/chains/index.mjs',
+      'dist/esm/schemas/index.mjs',
+    ];
+    for (const rel of browserSubpaths) {
+      const code = fs.readFileSync(path.join(rootDir, rel), 'utf-8');
+      expect(code).not.toMatch(/\bnode:(fs|path|module|http)\b/);
+    }
+
+    const script = `
+      import { getBalanceWei } from './dist/esm/core/data/index.mjs';
+      import { VxError } from './dist/esm/core/errors.mjs';
+      import { sendPayment } from './dist/esm/payment/index.mjs';
+      import { mintNFT } from './dist/esm/nft/index.mjs';
+      import { deployContract } from './dist/esm/deploy/index.mjs';
+      import { createEvmChainAdapter, ChainRegistry } from './dist/esm/core/chains/index.mjs';
+      import { NOOP_LOGGER, createConsoleLogger } from './dist/esm/index.mjs';
+      const assert = (c, m) => { if (!c) throw new Error(m); };
+      assert(typeof getBalanceWei === 'function', 'getBalanceWei');
+      assert(typeof VxError === 'function', 'VxError');
+      assert(typeof sendPayment === 'function', 'sendPayment');
+      assert(typeof mintNFT === 'function', 'mintNFT');
+      assert(typeof deployContract === 'function', 'deployContract');
+      assert(typeof createEvmChainAdapter === 'function', 'createEvmChainAdapter');
+      assert(typeof ChainRegistry === 'function', 'ChainRegistry');
+      assert(typeof NOOP_LOGGER === 'object', 'NOOP_LOGGER');
+      assert(typeof createConsoleLogger === 'function', 'createConsoleLogger');
+      console.log('PHASE4_ESM_OK');
+    `;
+    const out = execFileSync(nodeBin, ['--input-type=module', '-e', script], {
+      cwd: rootDir,
+      encoding: 'utf-8',
+    });
+    expect(out.trim()).toBe('PHASE4_ESM_OK');
   });
 });

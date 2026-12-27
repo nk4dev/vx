@@ -19,7 +19,7 @@ export type {
 } from '../types/payment';
 
 export type {
-  WalletState,
+  BrowserWalletState,
   ConnectWalletProps,
   GasFeeData,
   GasTrackerProps,

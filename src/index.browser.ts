@@ -3,7 +3,30 @@ import * as payment from './payment/index';
 import * as nft from './nft/index';
 
 export { data as vx, data };
-export { getBlockNumber, getBalance, getGasFees } from './core/data';
+export {
+  getBlockNumber,
+  getBalance,
+  getBalanceWei,
+  getGasFees,
+} from './core/data';
+export { VxError, classifyRpcError, redactSecrets } from './core/errors';
+export type { VxErrorCode, VxErrorOptions } from './core/errors';
+export { NOOP_LOGGER, createConsoleLogger } from './core/logger';
+export type { VxLogLevel, VxLogger, VxHooks } from './core/logger';
+export { createEvmChainAdapter, ChainRegistry } from './core/chains';
+export type {
+  ChainFamily,
+  ChainAdapter,
+  ChainPaymentRequest,
+  ChainPaymentResponse,
+  UserOperationInput,
+  PaymasterSponsorResult,
+  PaymasterClient,
+  SmartAccountSigner,
+  EvmChainAdapterOptions,
+} from './core/chains';
+export { validateTxPolicy, simulateTransaction } from './core/policy';
+export type { VxSigner, TxPolicy, SimulateResult } from './types/signer';
 export { payment };
 export { sendPayment } from './payment/index';
 export { nft };
@@ -27,6 +50,7 @@ const vx = {
   data,
   getBlockNumber: data.getBlockNumber,
   getBalance: data.getBalance,
+  getBalanceWei: data.getBalanceWei,
   getGasFees: data.getGasFees,
   payment,
   nft,
@@ -52,7 +76,7 @@ export type {
   PaymentDialogControl,
 } from './types/payment';
 export type {
-  WalletState,
+  BrowserWalletState,
   ConnectWalletProps,
   GasFeeData,
   GasTrackerProps,

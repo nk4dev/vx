@@ -5,10 +5,13 @@ export async function getBlockNumber(provider: string): Promise<number> {
   return parseInt(hex, 16);
 }
 
-export async function getBalance(
+/**
+ * Get the native token balance of an address in exact wei (`bigint`).
+ */
+export async function getBalanceWei(
   provider: string,
   address: string
-): Promise<number> {
+): Promise<bigint> {
   if (!address || address.trim() === '') {
     throw new Error('Invalid address: Address cannot be empty');
   }
@@ -16,7 +19,19 @@ export async function getBalance(
     address,
     'latest',
   ]);
-  return hex ? parseFloat(formatEther(BigInt(hex))) : 0;
+  return hex ? BigInt(hex) : 0n;
+}
+
+/**
+ * Get the native token balance of an address in ETH as a floating-point `number`.
+ * Prefer {@link getBalanceWei} when exact precision is required.
+ */
+export async function getBalance(
+  provider: string,
+  address: string
+): Promise<number> {
+  const wei = await getBalanceWei(provider, address);
+  return parseFloat(formatEther(wei));
 }
 
 /**

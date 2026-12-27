@@ -9,8 +9,12 @@ import { getBlockNumber } from '../core/data';
 import { getRpcUrl } from '../core/contract';
 import { loadVxConfig } from '../core/config';
 import { sendPayment } from '../payment/index';
+import type { VxHooks, VxLogger } from '../core/logger';
+import type { TxPolicy } from '../types/signer';
 import { SseHub, startRpcPolling } from './sse';
 import localWebViewBuilder from './webview';
+
+const IDEMPOTENCY_TTL_MS = 10 * 60 * 1000;
 
 // Hardhat-compatible dev accounts derived from
 // "test test test test test test test test test test test junk" (m/44'/60'/0'/0/0..9)
@@ -129,7 +133,7 @@ interface ServerOptions {
   chains?: [
     {
       name: string;
-      chaiId: number;
+      chainId: number;
       rpcUrl: string;
     },
   ];
@@ -139,6 +143,14 @@ interface ServerOptions {
   allowOrigins?: string[];
   /** Suppress the startup banner (useful for tests / embedding). */
   quiet?: boolean;
+  /** Explicitly print deterministic dev private keys and mnemonic on startup. */
+  showKeys?: boolean;
+  /** Optional server-side transaction policy applied to POST /api/pay. */
+  policy?: TxPolicy;
+  /** Optional structured logger forwarded to payment operations. */
+  logger?: VxLogger;
+  /** Optional lifecycle hooks forwarded to payment operations. */
+  hooks?: VxHooks;
 }
 
 export default function localServer(options?: Partial<ServerOptions>) {
@@ -168,10 +180,18 @@ export default function localServer(options?: Partial<ServerOptions>) {
   const env = getArgValue(args, '--env') || options?.env || 'development';
   const debug = hasFlag(args, '--debug') || options?.debug || false;
   const quiet = options?.quiet ?? false;
+  const showKeys = hasFlag(args, '--show-keys') || options?.showKeys || false;
+  const policy = options?.policy;
+  const logger = options?.logger;
+  const hooks = options?.hooks;
   const allowOrigins = [
     ...(options?.allowOrigins ?? []),
     ...getArgValues(args, '--allow-origin'),
   ];
+  const idempotencyCache = new Map<
+    string,
+    { status: number; payload: Record<string, unknown>; expiresAt: number }
+  >();
 
   // Resolve RPC and block-number lazily to avoid requiring vx.config.json at import time
   let rpc: string | undefined;
@@ -330,16 +350,47 @@ export default function localServer(options?: Partial<ServerOptions>) {
             return;
           }
 
+          const rawHeaderKey = req.headers['idempotency-key'];
+          const headerKey = Array.isArray(rawHeaderKey)
+            ? rawHeaderKey[0]
+            : rawHeaderKey;
+          const idempotencyKey =
+            (typeof headerKey === 'string' && headerKey.trim()) ||
+            (typeof data.idempotencyKey === 'string' && data.idempotencyKey.trim()) ||
+            undefined;
+
+          if (idempotencyKey) {
+            const cached = idempotencyCache.get(idempotencyKey);
+            if (cached && cached.expiresAt > Date.now()) {
+              res.writeHead(cached.status, {
+                'Content-Type': 'application/json',
+                'X-Idempotent-Replay': 'true',
+              });
+              res.end(JSON.stringify(cached.payload));
+              return;
+            }
+            if (cached) idempotencyCache.delete(idempotencyKey);
+          }
+
           const result = await sendPayment({
             rpcUrl,
             privateKey,
             to,
             amountEth: String(amountEth),
+            policy,
+            logger,
+            hooks,
           });
+          const payload = { txHash: result.txHash, receipt: result.receipt };
+          if (idempotencyKey) {
+            idempotencyCache.set(idempotencyKey, {
+              status: 200,
+              payload,
+              expiresAt: Date.now() + IDEMPOTENCY_TTL_MS,
+            });
+          }
           res.writeHead(200, { 'Content-Type': 'application/json' });
-          res.end(
-            JSON.stringify({ txHash: result.txHash, receipt: result.receipt })
-          );
+          res.end(JSON.stringify(payload));
         } catch (err) {
           res.writeHead(500, { 'Content-Type': 'application/json' });
           res.end(JSON.stringify({ error: (err as Error).message }));
@@ -365,14 +416,18 @@ export default function localServer(options?: Partial<ServerOptions>) {
     devAccounts.forEach((a, i) => {
       console.log(`(${i}) ${a.address}`);
     });
-    console.log('\nPrivate Keys');
-    console.log('============');
-    devAccounts.forEach((a, i) => {
-      console.log(`(${i}) ${a.privateKey}`);
-    });
-    console.log('\nMnemonic');
-    console.log('========');
-    console.log(DEV_MNEMONIC);
+    if (showKeys) {
+      console.log('\nPrivate Keys');
+      console.log('============');
+      devAccounts.forEach((a, i) => {
+        console.log(`(${i}) ${a.privateKey}`);
+      });
+      console.log('\nMnemonic');
+      console.log('========');
+      console.log(DEV_MNEMONIC);
+    } else {
+      console.log('\nPrivate keys and mnemonic are hidden by default (pass --show-keys to display).');
+    }
     console.log('\nListening on');
     console.log('============');
     console.log(`http://${host}:${portNumber}`);

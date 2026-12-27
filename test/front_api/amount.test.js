@@ -1,6 +1,11 @@
 'use strict';
 
-const { ethToWei, ethToWeiHex } = require('../../dist/front_api/amount');
+const {
+  ethToWei,
+  ethToWeiHex,
+  multiplyEthToWei,
+  weiToEthString,
+} = require('../../dist/front_api/amount');
 
 describe('ethToWei()', () => {
   it.each([
@@ -44,4 +49,25 @@ describe('ethToWeiHex()', () => {
     expect(ethToWeiHex('0.57')).toBe('0x7e90bfae1f90000');
     expect(ethToWeiHex('0')).toBe('0x0');
   });
+});
+
+describe('multiplyEthToWei() / weiToEthString()', () => {
+  it('multiplies without floating-point precision errors', () => {
+    expect(multiplyEthToWei('0.57', 3)).toBe(1710000000000000000n);
+    expect(multiplyEthToWei('0.1', 0)).toBe(0n);
+    expect(multiplyEthToWei('0.000000000000000001', 3)).toBe(3n);
+    expect(weiToEthString(multiplyEthToWei('0.1', 3))).toBe('0.3');
+    expect(weiToEthString(multiplyEthToWei('0.05', 2))).toBe('0.1');
+    expect(weiToEthString(1n)).toBe('0.000000000000000001');
+    expect(weiToEthString(2000000000000000000n)).toBe('2');
+    expect(weiToEthString(-1500000000000000000n)).toBe('-1.5');
+    expect(weiToEthString(0n)).toBe('0');
+  });
+
+  it.each([-1, 1.5, Number.NaN, Number.POSITIVE_INFINITY])(
+    'rejects invalid quantity %p',
+    (qty) => {
+      expect(() => multiplyEthToWei('0.1', qty)).toThrow(/Invalid quantity/);
+    }
+  );
 });

@@ -1,4 +1,6 @@
 import type { InterfaceAbi, Signer, TransactionReceipt } from 'ethers';
+import type { VxHooks, VxLogger } from '../core/logger';
+import type { SimulateResult, TxPolicy } from './signer';
 
 export interface ContractArtifactInput {
   contractName?: string;
@@ -39,6 +41,14 @@ export interface DeployContractOptions {
   save?: boolean;
   /** Output directory for persisted deployments (defaults to `deployments`). */
   deploymentsDir?: string;
+  /** Optional pre-flight guardrail policy. */
+  policy?: TxPolicy;
+  /** When true, simulate only and do not sign or broadcast. */
+  dryRun?: boolean;
+  /** Optional structured logger. */
+  logger?: VxLogger;
+  /** Optional lifecycle hooks. */
+  hooks?: VxHooks;
 }
 
 export interface DeployContractResult {
@@ -51,6 +61,8 @@ export interface DeployContractResult {
   abi: InterfaceAbi;
   receipt: TransactionReceipt | null;
   deploymentPath?: string;
+  dryRun?: boolean;
+  simulation?: SimulateResult;
 }
 
 export interface DeploymentRecord {

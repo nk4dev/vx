@@ -20,7 +20,7 @@ Commands:
   ipfs [args...]            Pin / fetch content via IPFS
   generate [args...]        Generate a framework template (react, vue)
   compile [args...]         Compile Solidity with the VXC custom compiler
-  mint [args...]            Mint an NFT in one step: vx3 mint nft [contract] [...]
+  deploy [args...]          Deploy a compiled smart contract or run a deploy script
   nft [args...]             NFT operations: vx3 nft mint [contract] [...]
   dash [args...]            Open the real-time developer dashboard
   sol [sub]                 Solidity helper samples

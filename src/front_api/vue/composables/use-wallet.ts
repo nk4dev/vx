@@ -4,6 +4,7 @@ import type { Eip1193Provider } from '../../../types/wallet';
 export function useWallet() {
   const address = ref<string | null>(null);
   const chainId = ref<string | null>(null);
+  const balanceWei = ref<bigint | null>(null);
   const isConnecting = ref<boolean>(false);
   const copied = ref<boolean>(false);
   const error = ref<string | null>(null);
@@ -83,9 +84,53 @@ export function useWallet() {
     }
   };
 
+  const switchChain = async (targetChainId: number | string) => {
+    const eth = getEthereum();
+    if (!eth) {
+      const msg = 'No Ethereum wallet found. Please install MetaMask or another Web3 extension.';
+      error.value = msg;
+      throw new Error(msg);
+    }
+    const hexChainId =
+      typeof targetChainId === 'string' && /^0x[0-9a-fA-F]+$/.test(targetChainId.trim())
+        ? targetChainId.trim().toLowerCase()
+        : '0x' + Number(targetChainId).toString(16);
+    try {
+      await eth.request({
+        method: 'wallet_switchEthereumChain',
+        params: [{ chainId: hexChainId }],
+      });
+      chainId.value = hexChainId;
+      error.value = null;
+      return hexChainId;
+    } catch (err: unknown) {
+      error.value = err instanceof Error ? err.message : 'Failed to switch chain';
+      throw err;
+    }
+  };
+
+  const refreshBalance = async () => {
+    const eth = getEthereum();
+    if (!eth || !address.value) return null;
+    try {
+      const hex = (await eth.request({
+        method: 'eth_getBalance',
+        params: [address.value, 'latest'],
+      })) as string;
+      const value = hex ? BigInt(hex) : 0n;
+      balanceWei.value = value;
+      error.value = null;
+      return value;
+    } catch (err: unknown) {
+      error.value = err instanceof Error ? err.message : 'Failed to fetch balance';
+      throw err;
+    }
+  };
+
   const disconnect = () => {
     address.value = null;
     chainId.value = null;
+    balanceWei.value = null;
     isConnecting.value = false;
     copied.value = false;
     error.value = null;
@@ -105,11 +150,14 @@ export function useWallet() {
   return {
     address,
     chainId,
+    balanceWei,
     isConnecting,
     copied,
     error,
     connect,
     disconnect,
+    switchChain,
+    refreshBalance,
     copyAddress,
   };
 }

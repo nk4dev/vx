@@ -1,5 +1,20 @@
-import { JsonRpcProvider, Wallet, Contract, parseUnits } from 'ethers';
+import {
+  JsonRpcProvider,
+  Wallet,
+  Contract,
+  parseUnits,
+  type Signer,
+  type TransactionRequest,
+} from 'ethers';
+import { VxError, classifyRpcError } from '../core/errors';
+import { safeInvokeHook } from '../core/logger';
+import {
+  simulateTransaction,
+  validateTxPolicy,
+  type SimulationProvider,
+} from '../core/policy';
 import type { MintNFTOptions, MintNFTResult } from '../types/nft';
+import type { SimulateResult, VxSigner } from '../types/signer';
 
 const DEFAULT_ABI = [
   'function mint(address to, uint256 tokenId) public',
@@ -48,24 +63,63 @@ function resolveFnAndArgs(
 }
 
 export async function mintNFT(opts: MintNFTOptions): Promise<MintNFTResult> {
-  if (!opts.rpcUrl) throw new Error('rpcUrl is required');
-  if (!opts.privateKey) throw new Error('privateKey is required');
-  if (!opts.contractAddress) throw new Error('contractAddress is required');
+  if (!opts.contractAddress) {
+    throw new VxError('VX_INVALID_ARGUMENT', 'contractAddress is required');
+  }
 
-  const provider = new JsonRpcProvider(opts.rpcUrl);
+  let activeSigner: Signer | VxSigner;
+  let provider: SimulationProvider | null = null;
+  if (opts.signer) {
+    activeSigner = opts.signer;
+    provider = (opts.signer.provider as SimulationProvider | null | undefined) ?? null;
+  } else {
+    if (!opts.rpcUrl) throw new VxError('VX_INVALID_ARGUMENT', 'rpcUrl is required');
+    if (!opts.privateKey) throw new VxError('VX_INVALID_ARGUMENT', 'privateKey is required');
+    const jsonProvider = new JsonRpcProvider(opts.rpcUrl);
+    provider = jsonProvider;
+    activeSigner = new Wallet(opts.privateKey, jsonProvider);
+  }
+
   // A transaction to an address without code succeeds and mints nothing, so
   // refuse up front instead of reporting a mint that never happened.
-  const code = await provider.getCode(opts.contractAddress);
-  if (!code || code === '0x') {
-    throw new Error(
-      `No contract found at ${opts.contractAddress} on ${opts.rpcUrl}. Check the address and the network.`
-    );
+  if (provider?.getCode) {
+    const code = await provider.getCode(opts.contractAddress);
+    if (!code || code === '0x') {
+      throw new VxError(
+        'VX_CONTRACT_NOT_FOUND',
+        `No contract found at ${opts.contractAddress} on ${opts.rpcUrl ?? 'provider'}. Check the address and the network.`,
+        { retryable: false, details: { contractAddress: opts.contractAddress } }
+      );
+    }
   }
-  const wallet = new Wallet(opts.privateKey, provider);
-  const to = opts.to ?? wallet.address;
+
+  let chainId: number | null = null;
+  if (
+    opts.policy?.allowedChainIds &&
+    opts.policy.allowedChainIds.length > 0 &&
+    provider?.getNetwork
+  ) {
+    const net = await provider.getNetwork();
+    chainId = Number(net.chainId);
+  }
+
+  validateTxPolicy(
+    { to: opts.contractAddress, valueWei: 0n, chainId },
+    opts.policy
+  );
+
+  const signerAddress =
+    'address' in activeSigner && typeof activeSigner.address === 'string'
+      ? activeSigner.address
+      : await activeSigner.getAddress();
+  const to = opts.to ?? signerAddress;
 
   const abi = opts.abi ?? DEFAULT_ABI;
-  const contract = new Contract(opts.contractAddress, abi, wallet);
+  const contract = new Contract(
+    opts.contractAddress,
+    abi,
+    activeSigner as Signer
+  );
 
   const { fn, args } = resolveFnAndArgs(opts, to);
 
@@ -75,10 +129,68 @@ export async function mintNFT(opts: MintNFTOptions): Promise<MintNFTResult> {
   if (opts.maxPriorityFeePerGas)
     overrides.maxPriorityFeePerGas = gweiToWei(opts.maxPriorityFeePerGas);
 
-  const tx = await contract[fn](...args, overrides);
-  const receipt = await tx.wait(1);
+  const shouldDryRun = Boolean(opts.dryRun || opts.policy?.dryRun);
+  safeInvokeHook(opts.hooks?.onBeforeTx, {
+    kind: 'mint',
+    to: opts.contractAddress,
+    valueWei: 0n,
+    chainId,
+    dryRun: shouldDryRun,
+  });
+  let simulation: SimulateResult | undefined;
+  if (shouldDryRun || opts.policy?.simulateBeforeSend) {
+    const fnRef = contract[fn] as {
+      populateTransaction?: (...a: unknown[]) => Promise<TransactionRequest>;
+    };
+    const txReq: TransactionRequest = fnRef?.populateTransaction
+      ? await fnRef.populateTransaction(...args, overrides)
+      : { to: opts.contractAddress, ...overrides };
+    simulation = await simulateTransaction(provider, txReq);
+    if (shouldDryRun) {
+      return {
+        txHash: '',
+        receipt: null,
+        dryRun: true,
+        simulation,
+      };
+    }
+    if (!simulation.ok) {
+      const simErr = new VxError(
+        'VX_SIMULATION_FAILED',
+        `NFT mint simulation failed: ${simulation.revertReason ?? 'unknown reason'}`,
+        {
+          retryable: false,
+          details: { contractAddress: opts.contractAddress, chainId: simulation.chainId },
+        }
+      );
+      safeInvokeHook(opts.hooks?.onError, simErr);
+      throw simErr;
+    }
+  }
 
-  return { txHash: tx.hash, receipt };
+  try {
+    const tx = await contract[fn](...args, overrides);
+    safeInvokeHook(opts.hooks?.onTxSubmitted, {
+      kind: 'mint',
+      txHash: tx.hash,
+      chainId,
+    });
+    const confirmations = opts.confirmations ?? 1;
+    const receipt = await tx.wait(confirmations);
+    safeInvokeHook(opts.hooks?.onTxConfirmed, {
+      kind: 'mint',
+      txHash: tx.hash,
+      blockNumber: receipt?.blockNumber ?? null,
+      confirmations,
+    });
+
+    return simulation
+      ? { txHash: tx.hash, receipt, simulation }
+      : { txHash: tx.hash, receipt };
+  } catch (err) {
+    safeInvokeHook(opts.hooks?.onError, classifyRpcError(err));
+    throw err;
+  }
 }
 
 export default { mintNFT };

@@ -45,21 +45,26 @@ export async function handleNftCommand(argv: string[]) {
   const parsed = parseArgs(argv.slice(1));
   const { json } = parsed;
 
-  const fail = (message: string): never => {
+  const fail = (message: string): void => {
     if (json) console.log(JSON.stringify({ error: message }));
     else console.error(message);
-    process.exit(1);
+    process.exitCode = 1;
   };
 
-  if (parsed.error) fail(parsed.error);
+  if (parsed.error) {
+    fail(parsed.error);
+    return;
+  }
   if (sub !== 'mint') {
     fail('Usage: vx3 nft mint <contractAddress> [options]');
+    return;
   }
 
   if (!parsed.contractAddress) {
     fail(
       'Usage: vx3 nft mint <contractAddress> [--to <address>] [--id <tokenId>] [--uri <tokenURI>] [--fn <functionName>] [--rpc <url>] [--key <privateKey>] [--json]'
     );
+    return;
   }
 
   let rpcUrl = parsed.rpc;
@@ -68,6 +73,7 @@ export async function handleNftCommand(argv: string[]) {
       rpcUrl = getRpcUrl();
     } catch (err) {
       fail(`${(err as Error).message} Or pass --rpc <url>.`);
+      return;
     }
   }
 
@@ -81,6 +87,7 @@ export async function handleNftCommand(argv: string[]) {
     fail(
       'Private key not provided. Set PRIVATE_KEY env var or use --key <privateKey>.'
     );
+    return;
   }
 
   if (!json) {
@@ -114,7 +121,7 @@ export async function handleNftCommand(argv: string[]) {
         console.log('Confirmed in block', res.receipt.blockNumber);
       }
     }
-    process.exit(0);
+    process.exitCode = 0;
   } catch (err) {
     fail(`Mint failed: ${(err as Error).message}`);
   }

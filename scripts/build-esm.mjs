@@ -29,6 +29,51 @@ const targets = [
     outfile: 'dist/esm/core/config.mjs',
     target: 'node',
   },
+  {
+    entry: 'src/schemas/index.ts',
+    outfile: 'dist/esm/schemas/index.mjs',
+    target: 'browser',
+  },
+  {
+    entry: 'src/mcp/index.ts',
+    outfile: 'dist/esm/mcp/index.mjs',
+    target: 'node',
+  },
+  {
+    entry: 'src/testing/index.ts',
+    outfile: 'dist/esm/testing/index.mjs',
+    target: 'node',
+  },
+  {
+    entry: 'src/core/data/index.ts',
+    outfile: 'dist/esm/core/data/index.mjs',
+    target: 'browser',
+  },
+  {
+    entry: 'src/core/errors.ts',
+    outfile: 'dist/esm/core/errors.mjs',
+    target: 'browser',
+  },
+  {
+    entry: 'src/payment/index.ts',
+    outfile: 'dist/esm/payment/index.mjs',
+    target: 'browser',
+  },
+  {
+    entry: 'src/nft/index.ts',
+    outfile: 'dist/esm/nft/index.mjs',
+    target: 'browser',
+  },
+  {
+    entry: 'src/deploy/index.ts',
+    outfile: 'dist/esm/deploy/index.mjs',
+    target: 'node',
+  },
+  {
+    entry: 'src/core/chains/index.ts',
+    outfile: 'dist/esm/core/chains/index.mjs',
+    target: 'browser',
+  },
 ];
 
 for (const item of targets) {
@@ -59,7 +104,17 @@ export const data = cjs.data;
 export const getRpcUrl = cjs.getRpcUrl;
 export const getBlockNumber = cjs.getBlockNumber;
 export const getBalance = cjs.getBalance;
+export const getBalanceWei = cjs.getBalanceWei;
 export const getGasFees = cjs.getGasFees;
+export const VxError = cjs.VxError;
+export const classifyRpcError = cjs.classifyRpcError;
+export const redactSecrets = cjs.redactSecrets;
+export const validateTxPolicy = cjs.validateTxPolicy;
+export const simulateTransaction = cjs.simulateTransaction;
+export const NOOP_LOGGER = cjs.NOOP_LOGGER;
+export const createConsoleLogger = cjs.createConsoleLogger;
+export const createEvmChainAdapter = cjs.createEvmChainAdapter;
+export const ChainRegistry = cjs.ChainRegistry;
 export const payment = cjs.payment;
 export const deploy = cjs.deploy;
 export const deployContract = cjs.deployContract;
